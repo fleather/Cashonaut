@@ -27,13 +27,33 @@ public final class Homebanking {
                 : Path.of(args[0]);
         FlatLightLaf.setup();
         WorkbookStore store = new WorkbookStore(path);
+        JWindow splash = onEdt(Homebanking::showSplash);
         try {
             Archive archive = store.load();
-            SwingUtilities.invokeLater(() -> new Homebanking(store, archive, path));
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    new Homebanking(store, archive, path);
+                } finally {
+                    splash.dispose();
+                }
+            });
         } catch (Exception e) {
-            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null, path + "\n" + Refresh.message(e),
-                    "Archiv konnte nicht geöffnet werden", JOptionPane.ERROR_MESSAGE));
+            SwingUtilities.invokeLater(() -> {
+                splash.dispose();
+                JOptionPane.showMessageDialog(null, path + "\n" + Refresh.message(e),
+                        "Archiv konnte nicht geöffnet werden", JOptionPane.ERROR_MESSAGE);
+            });
         }
+    }
+
+    private static JWindow showSplash() {
+        var image = new ImageIcon(Homebanking.class.getResource("splash.png"));
+        var window = new JWindow();
+        window.add(new JLabel(image));
+        window.pack();
+        window.setLocationRelativeTo(null);
+        window.setVisible(true);
+        return window;
     }
 
     private Homebanking(WorkbookStore store, Archive archive, Path path) {
