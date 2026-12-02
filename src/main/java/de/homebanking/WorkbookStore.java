@@ -5,14 +5,21 @@ import java.math.BigDecimal;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.security.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 final class WorkbookStore {
     private static final String META = "Konfiguration";
-    private static final String FORMAT = "Homebanking V1";
+    private static final String LEGACY = "Homebanking V1";
+    private static final String FORMAT = "Homebanking V2";
+    private static final String BANK = "BANK_TRANSACTION", TRANSFER = "INTERNAL_TRANSFER";
+    private static final List<String> POT_HEAD = List.of("Topf-ID", "Name", "Archiviert");
+    private static final List<String> MOVEMENT_COLUMNS = List.of("Datensatztyp", "Topf-ID",
+            "Quelltopf-ID", "Zieltopf-ID", "Archivposition");
     private static final List<String> HEAD = List.of("ID", "Status", "Buchungsdatum", "Wertstellung",
             "Betrag", "Währung", "Gegenpartei", "Gegen-IBAN", "Verwendungszweck", "Buchungstext",
             "Abgleichreferenz", "Betrag exakt");
@@ -32,7 +39,7 @@ final class WorkbookStore {
                 result = read(book);
                 hash = digest().digest(bytes);
             } catch (RuntimeException e) {
-                throw new IOException("Ungültiges Homebanking-Archiv: " + path, e);
+                throw new IOException("Ungültiges Homebanking-Archiv " + path + ": " + e.getMessage(), e);
             }
         }
         revision = hash;
@@ -52,6 +59,9 @@ final class WorkbookStore {
                 book.write(output);
             }
             try (var out = FileChannel.open(temp, StandardOpenOption.WRITE)) { out.force(true); }
+            try (var input = Files.newInputStream(temp); var check = new XSSFWorkbook(input)) {
+                if (!archive.equals(read(check))) throw new IOException("Kontrolldaten weichen vom Archiv ab.");
+            }
             // A stable lock file also serializes two processes during first creation.
             try (var channel = FileChannel.open(path.resolveSibling("." + path.getFileName() + ".lock"),
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = channel.lock()) {
@@ -83,33 +93,87 @@ final class WorkbookStore {
             String sheetName = "Konto " + n;
             row(meta, n++, "Konto", l.id(), l.login(), l.managed(), sheetName);
             Sheet sheet = book.createSheet(sheetName);
-            Account a = l.account();
-            row(sheet, 0, a.key(), a.label(), a.iban(), a.details().size(), l.entries().size());
-            int r = 1;
-            for (var field : new TreeMap<>(a.details()).entrySet())
-                row(sheet, r++, field.getKey(), field.getValue());
-            SortedSet<String> details = new TreeSet<>();
-            l.entries().forEach(e -> details.addAll(e.details().keySet()));
-            List<String> headers = new ArrayList<>(HEAD);
-            headers.addAll(details);
-            row(sheet, r++, headers.toArray());
-            for (Entry e : l.entries()) {
-                Row data = row(sheet, r++, e.id(), e.status(), e.booking(), e.valueDate(), null, e.currency(),
-                        e.party(), e.iban(), e.purpose(), e.text(), e.reference(), e.amount().toPlainString());
-                data.createCell(4).setCellValue(e.amount().doubleValue());
-                int c = HEAD.size();
-                for (String field : details) {
-                    if (e.details().containsKey(field)) data.createCell(c).setCellValue(e.details().get(field));
-                    c++;
-                }
-            }
+            writeLedger(sheet, l);
         }
     }
 
+    private static void writeLedger(Sheet sheet, Ledger ledger) {
+        Account account = ledger.account();
+        var history = ledger.history();
+        row(sheet, 0, account.key(), account.label(), account.iban(), account.details().size(),
+                history.size(), ledger.pots().size());
+        int r = 1;
+        for (var field : new TreeMap<>(account.details()).entrySet())
+            row(sheet, r++, field.getKey(), field.getValue());
+        BookedBalance balance = ledger.balance();
+        Row snapshot = row(sheet, r++, "Gebuchter Kontostand");
+        if (balance != null) {
+            writeAmount(snapshot, 1, 2, balance.amount());
+            snapshot.createCell(3).setCellValue(balance.currency());
+            snapshot.createCell(4).setCellValue(balance.asOf().toString());
+        }
+        Row potHeader = row(sheet, r++, POT_HEAD.toArray());
+        for (Pot pot : ledger.pots()) writePot(sheet, r++, potHeader, pot);
+
+        SortedSet<String> extra = new TreeSet<>();
+        ledger.entries().forEach(e -> extra.addAll(e.details().keySet()));
+        List<String> headers = new ArrayList<>(HEAD);
+        headers.addAll(MOVEMENT_COLUMNS);
+        headers.addAll(extra);
+        row(sheet, r++, headers.toArray());
+        // Retain original archive order independently of the chronological spreadsheet view.
+        Map<UUID, Integer> positions = new HashMap<>();
+        ledger.entries().forEach(e -> positions.put(e.id(), positions.size()));
+        ledger.transfers().forEach(t -> positions.put(t.id(), positions.size()));
+        for (Movement movement : history) {
+            Row data;
+            if (movement instanceof Entry e) {
+                data = row(sheet, r++, e.id(), e.status(), e.booking(), e.valueDate(), null, e.currency(),
+                        e.party(), e.iban(), e.purpose(), e.text(), e.reference(), null, BANK,
+                        ledger.assignments().get(e.id()), null, null, positions.get(e.id()));
+                int c = HEAD.size() + MOVEMENT_COLUMNS.size();
+                for (String field : extra) {
+                    if (e.details().containsKey(field)) data.createCell(c).setCellValue(e.details().get(field));
+                    c++;
+                }
+            } else {
+                Transfer t = (Transfer) movement;
+                data = row(sheet, r++, t.id(), null, t.booking(), null, null, t.currency(), null, null,
+                        t.purpose(), null, null, null, TRANSFER, null, t.source(), t.target(), positions.get(t.id()));
+            }
+            writeAmount(data, 4, 11, movement.amount());
+        }
+    }
+
+    private static void writePot(Sheet sheet, int index, Row header, Pot pot) {
+        Row definition = row(sheet, index, pot.id(), "");
+        definition.createCell(2).setCellValue(pot.archived());
+        int offset = 0, column = 1;
+        String name = pot.name();
+        while (offset < name.length()) {
+            int length = Math.min(name.length() - offset, SpreadsheetVersion.EXCEL2007.getMaxTextLength());
+            if (offset + length < name.length() && Character.isHighSurrogate(name.charAt(offset + length - 1)))
+                length--;
+            if (column >= POT_HEAD.size() && header.getCell(column) == null)
+                header.createCell(column).setCellValue("Name (Fortsetzung " + (column - 2) + ")");
+            definition.getCell(column, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+                    .setCellValue(name.substring(offset, offset + length));
+            offset += length;
+            column = column == 1 ? POT_HEAD.size() : column + 1;
+        }
+    }
+
+    private static void writeAmount(Row row, int numeric, int exact, BigDecimal amount) {
+        row.createCell(numeric).setCellValue(amount.doubleValue());
+        row.createCell(exact).setCellValue(amount.toPlainString());
+    }
+
     private static Archive read(XSSFWorkbook book) {
-        Sheet meta = Objects.requireNonNull(book.getSheet(META));
+        Sheet meta = book.getSheet(META);
+        Ledger.check(meta != null, "Das Tabellenblatt „Konfiguration“ fehlt.");
         Row info = meta.getRow(0);
-        require(FORMAT.equals(s(info,0)));
+        boolean legacy = LEGACY.equals(s(info,0));
+        Ledger.check(legacy || FORMAT.equals(s(info,0)), "Unbekannte Archivversion.");
         int banks = count(info,1), accounts = count(info,2);
         require(book.getNumberOfSheets() == accounts + 1 && meta.getLastRowNum() == banks + accounts);
         List<Login> logins = new ArrayList<>();
@@ -128,35 +192,109 @@ final class WorkbookStore {
             UUID id = uuid(r,1), login = uuid(r,2);
             String name = s(r,4);
             require(s(r,0).equals("Konto") && ledgerIds.add(id) && loginIds.contains(login) && sheetNames.add(name));
-            Sheet sheet = book.getSheet(name);
-            Row a = sheet.getRow(0);
-            int fields = count(a,3), entries = count(a,4);
-            require(sheet.getLastRowNum() == (long)fields + 1 + entries);
-            Map<String,String> metadata = new TreeMap<>();
-            for (int j = 1; j <= fields; j++) {
-                Row field = sheet.getRow(j);
-                require(metadata.put(s(field,0),s(field,1)) == null);
+            try {
+                Ledger ledger = readLedger(book.getSheet(name), id, login, bool(r,3), legacy);
+                require(accountKeys.add(List.of(login.toString(), ledger.account().key())));
+                ledgers.add(ledger);
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Kontoblatt „" + name + "“: " + e.getMessage(), e);
             }
-            Account account = new Account(s(a,0),s(a,1),s(a,2),metadata);
-            require(accountKeys.add(List.of(login.toString(),account.key())));
-            Row head = sheet.getRow(fields+1);
-            for (int c = 0; c < HEAD.size(); c++) require(HEAD.get(c).equals(s(head,c)));
-            List<Entry> transactions = new ArrayList<>();
-            Set<UUID> ids = new HashSet<>();
-            for (int j = 0; j < entries; j++) {
-                Row t = sheet.getRow(fields+2+j);
-                Map<String,String> extra = new HashMap<>();
-                for (int c = HEAD.size(); c < head.getLastCellNum(); c++)
-                    if (t.getCell(c) != null) require(extra.put(s(head,c),s(t,c)) == null);
-                UUID entryId = uuid(t,0);
-                BigDecimal amount = new BigDecimal(s(t,11));
-                require(ids.add(entryId) && t.getCell(4).getNumericCellValue() == amount.doubleValue());
-                transactions.add(new Entry(entryId,Status.valueOf(s(t,1)),date(t,2),date(t,3),amount,
-                        s(t,5),s(t,6),s(t,7),s(t,8),s(t,9),s(t,10),extra));
-            }
-            ledgers.add(new Ledger(id,login,account,bool(r,3),transactions));
         }
         return new Archive(logins, ledgers);
+    }
+
+    private static Ledger readLedger(Sheet sheet, UUID id, UUID login, boolean managed, boolean legacy) {
+        Ledger.check(sheet != null, "Das zugehörige Tabellenblatt fehlt.");
+        Row info = sheet.getRow(0);
+        int fields = count(info, 3), movements = count(info, 4), pots = legacy ? 0 : count(info, 5);
+        require(sheet.getLastRowNum() == (long) fields + movements + pots + (legacy ? 1 : 3));
+        Map<String,String> metadata = new HashMap<>();
+        int r = 1;
+        for (int j = 0; j < fields; j++) {
+            Row field = sheet.getRow(r++);
+            require(metadata.put(s(field,0), s(field,1)) == null);
+        }
+        Account account = new Account(s(info,0), s(info,1), s(info,2), metadata);
+        BookedBalance balance = null;
+        List<Pot> definitions = new ArrayList<>();
+        if (!legacy) {
+            Row snapshot = sheet.getRow(r++);
+            require("Gebuchter Kontostand".equals(s(snapshot,0)) && snapshot.getLastCellNum() <= 5);
+            if (snapshot.getLastCellNum() > 1)
+                balance = new BookedBalance(readAmount(snapshot,1,2), s(snapshot,3), Instant.parse(s(snapshot,4)));
+            Row potHeader = sheet.getRow(r++);
+            checkHeader(potHeader, 0, POT_HEAD);
+            for (int c = POT_HEAD.size(); c < potHeader.getLastCellNum(); c++)
+                require(("Name (Fortsetzung " + (c - 2) + ")").equals(s(potHeader,c)));
+            for (int j = 0; j < pots; j++) {
+                Row p = sheet.getRow(r++);
+                require(p != null && p.getLastCellNum() <= potHeader.getLastCellNum());
+                var name = new StringBuilder(absent(p,1) ? "" : s(p,1));
+                for (int c = POT_HEAD.size(); c < p.getLastCellNum(); c++) name.append(s(p,c));
+                definitions.add(new Pot(uuid(p,0), name.toString(), bool(p,2)));
+            }
+        }
+        Row head = sheet.getRow(r++);
+        checkHeader(head, 0, HEAD);
+        int extra = HEAD.size();
+        if (!legacy) {
+            checkHeader(head, extra, MOVEMENT_COLUMNS);
+            extra += MOVEMENT_COLUMNS.size();
+        }
+        List<String> detailKeys = new ArrayList<>();
+        for (int c = extra; c < head.getLastCellNum(); c++) detailKeys.add(s(head,c));
+        require(new HashSet<>(detailKeys).size() == detailKeys.size());
+        Row[] ordered = new Row[movements];
+        for (int j = 0; j < movements; j++) {
+            Row data = sheet.getRow(r++);
+            require(data.getLastCellNum() <= head.getLastCellNum());
+            int position = legacy ? j : count(data,16);
+            require(position < movements && ordered[position] == null);
+            ordered[position] = data;
+        }
+        List<Entry> entries = new ArrayList<>();
+        Map<UUID, UUID> assignments = new HashMap<>();
+        List<Transfer> transfers = new ArrayList<>();
+        for (Row data : ordered) {
+            UUID movement = uuid(data,0);
+            BigDecimal amount = readAmount(data,4,11);
+            String type = legacy ? BANK : s(data,12);
+            if (BANK.equals(type)) {
+                Map<String,String> details = new HashMap<>();
+                for (int j = 0; j < detailKeys.size(); j++)
+                    if (data.getCell(extra+j) != null) details.put(detailKeys.get(j), s(data,extra+j));
+                if (!legacy) {
+                    require(absent(data,14) && absent(data,15));
+                    if (!absent(data,13)) assignments.put(movement, uuid(data,13));
+                }
+                entries.add(new Entry(movement, Status.valueOf(s(data,1)), date(data,2), date(data,3), amount,
+                        s(data,5), s(data,6), s(data,7), s(data,8), s(data,9), s(data,10), details));
+            } else {
+                Ledger.check(TRANSFER.equals(type), "Unbekannter Datensatztyp: " + type);
+                for (int bankField : List.of(1,3,6,7,9,10,13)) require(absent(data,bankField));
+                for (int c = extra; c < data.getLastCellNum(); c++) require(absent(data,c));
+                transfers.add(new Transfer(movement, LocalDate.parse(s(data,2)), uuid(data,14), uuid(data,15),
+                        amount, s(data,5), absent(data,8) ? "" : s(data,8)));
+            }
+        }
+        return new Ledger(id, login, account, managed, entries, balance, definitions, assignments, transfers);
+    }
+
+    private static void checkHeader(Row header, int start, List<String> expected) {
+        for (int i = 0; i < expected.size(); i++) require(expected.get(i).equals(s(header,start+i)));
+    }
+
+    private static BigDecimal readAmount(Row row, int numeric, int exact) {
+        BigDecimal amount = new BigDecimal(s(row,exact));
+        Cell cell = row.getCell(numeric);
+        Ledger.check(cell != null && cell.getCellType() == CellType.NUMERIC
+                        && cell.getNumericCellValue() == amount.doubleValue(),
+                "Numerischer Betrag und exakter Betrag widersprechen sich in Zeile " + (row.getRowNum()+1) + ".");
+        return amount;
+    }
+
+    private static boolean absent(Row row, int c) {
+        return row.getCell(c, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL) == null;
     }
 
     private static Row row(Sheet sheet, int index, Object... values) {
@@ -165,8 +303,19 @@ final class WorkbookStore {
             if (values[i] != null) r.createCell(i).setCellValue(values[i].toString());
         return r;
     }
-    private static String s(Row r, int c) { return r.getCell(c).getStringCellValue(); }
-    private static UUID uuid(Row r,int c) { return UUID.fromString(s(r,c)); }
+    private static String s(Row r, int c) {
+        Ledger.check(r != null, "Erwartete Tabellenzeile fehlt.");
+        Cell cell = r.getCell(c);
+        Ledger.check(cell != null && cell.getCellType() == CellType.STRING,
+                "Textwert fehlt in Zeile " + (r.getRowNum()+1) + ", Spalte " + (c+1) + ".");
+        return cell.getStringCellValue();
+    }
+    private static UUID uuid(Row r,int c) {
+        String text = s(r,c);
+        UUID id = UUID.fromString(text);
+        require(id.toString().equalsIgnoreCase(text));
+        return id;
+    }
     private static LocalDate date(Row r,int c) { return r.getCell(c) == null ? null : LocalDate.parse(s(r,c)); }
     private static int count(Row r,int c) {
         int n = Integer.parseInt(s(r,c));
@@ -174,6 +323,8 @@ final class WorkbookStore {
         return n;
     }
     private static boolean bool(Row r,int c) {
+        Cell cell = r.getCell(c);
+        if (cell != null && cell.getCellType() == CellType.BOOLEAN) return cell.getBooleanCellValue();
         String value = s(r,c);
         require(Set.of("true","false").contains(value));
         return Boolean.parseBoolean(value);

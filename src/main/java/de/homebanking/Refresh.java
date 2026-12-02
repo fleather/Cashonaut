@@ -22,11 +22,19 @@ final class Refresh {
             try {
                 progress.accept(login.label() + " – Konten werden ermittelt …");
                 try (Bank bank = factory.open(login, pin.apply(login), tan, method)) {
-                    bank.accounts();
+                    Map<String, Account> offered = new HashMap<>();
+                    for (Account account : bank.accounts()) {
+                        if (offered.put(account.key(), account) != null)
+                            throw new IllegalStateException("Die Bank hat eine Kontokennung mehrfach geliefert.");
+                    }
                     for (Ledger ledger : ledgers) {
                         progress.accept(login.label() + " – " + ledger.account() + " wird abgerufen …");
                         try {
-                            archive = archive.replace(ledger.merge(bank.fetch(ledger.account())));
+                            Account current = offered.get(ledger.account().key());
+                            if (current == null)
+                                throw new IllegalStateException("Konto wird von der Bank derzeit nicht angeboten.");
+                            Ledger configured = ledger.configure(current, ledger.managed());
+                            archive = archive.replace(configured.merge(bank.fetch(configured.account())));
                             completed++;
                         } catch (RuntimeException e) {
                             errors.add(ledger.account() + ": " + message(e));

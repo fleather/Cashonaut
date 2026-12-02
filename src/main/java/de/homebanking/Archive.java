@@ -17,7 +17,7 @@ enum Status { BOOKED, PENDING }
 
 record Entry(UUID id, Status status, LocalDate booking, LocalDate valueDate, BigDecimal amount,
              String currency, String party, String iban, String purpose, String text,
-             String reference, Map<String,String> details) {
+             String reference, Map<String,String> details) implements Movement {
     Entry {
         Objects.requireNonNull(id);
         Objects.requireNonNull(status);
@@ -33,37 +33,23 @@ record Entry(UUID id, Status status, LocalDate booking, LocalDate valueDate, Big
     }
 }
 
-record Fetch(List<Entry> entries, boolean pendingComplete) {
+record Fetch(List<Entry> entries, boolean pendingComplete, BookedBalance balance) {
+    Fetch(List<Entry> entries, boolean pendingComplete) { this(entries, pendingComplete, null); }
     Fetch { entries = List.copyOf(entries); }
 }
 
-record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry> entries) {
-    Ledger { entries = List.copyOf(entries); }
-
-    Ledger merge(Fetch fetch) {
-        List<Entry> merged = new ArrayList<>();
-        Map<Object,Integer> available = new HashMap<>();
-        for (Entry entry : entries) {
-            if (entry.status() == Status.PENDING && fetch.pendingComplete()) continue;
-            merged.add(entry);
-            if (entry.status() == Status.BOOKED) available.merge(entry.identity(), 1, Integer::sum);
-        }
-        // Consume archived occurrences one at a time, including genuine identical bookings.
-        for (Entry entry : fetch.entries()) {
-            if (entry.status() == Status.PENDING) {
-                if (fetch.pendingComplete()) merged.add(entry);
-            } else if (available.getOrDefault(entry.identity(), 0) > 0) {
-                available.compute(entry.identity(), (key, count) -> count - 1);
-            } else {
-                merged.add(entry);
-            }
-        }
-        return new Ledger(id, login, account, managed, merged);
-    }
-}
-
 record Archive(List<Login> logins, List<Ledger> ledgers) {
-    Archive { logins = List.copyOf(logins); ledgers = List.copyOf(ledgers); }
+    Archive {
+        logins = List.copyOf(logins);
+        ledgers = List.copyOf(ledgers);
+        Set<UUID> localIds = new HashSet<>();
+        for (Ledger ledger : ledgers) {
+            for (Pot pot : ledger.pots())
+                Ledger.check(localIds.add(pot.id()), "Topf-ID in mehreren Konten: " + pot.id());
+            for (Transfer transfer : ledger.transfers())
+                Ledger.check(localIds.add(transfer.id()), "Mehrfach verwendete Umschichtungs-ID: " + transfer.id());
+        }
+    }
     static Archive empty() { return new Archive(List.of(), List.of()); }
 
     Archive configure(Login login, List<Account> offered, Set<String> selected) {
@@ -78,12 +64,10 @@ record Archive(List<Login> logins, List<Ledger> ledgers) {
         List<Ledger> updated = new ArrayList<>();
         for (Ledger ledger : ledgers) {
             Account current = ledger.login().equals(login.id()) ? accounts.remove(ledger.account().key()) : null;
-            updated.add(current == null ? ledger : new Ledger(ledger.id(), login.id(), current,
-                    selected.contains(current.key()), ledger.entries()));
+            updated.add(current == null ? ledger : ledger.configure(current, selected.contains(current.key())));
         }
         for (Account account : accounts.values()) {
-            if (selected.contains(account.key()))
-                updated.add(new Ledger(UUID.randomUUID(), login.id(), account, true, List.of()));
+            updated.add(new Ledger(UUID.randomUUID(), login.id(), account, selected.contains(account.key()), List.of()));
         }
         return new Archive(next, updated);
     }

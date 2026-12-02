@@ -4,11 +4,13 @@ import de.deltatree.pub.apis.easyfin.*;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
+import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.GV_Result.GVRKUms.UmsLine;
 import org.kapott.hbci.structures.*;
 
 final class EasyFinBank implements Bank {
     private final EasyFin client;
+    private volatile GVRKUms statement;
     private final GetTurnoversModeEnum mode;
     private final Map<String,Konto> discovered = new LinkedHashMap<>();
 
@@ -19,7 +21,7 @@ final class EasyFinBank implements Bank {
                 .customerId(login.customer()).pin(pin).tanMethodSelector(method)
                 .tanCallback(context -> tan.apply(context.getOrDefault("challenge", "TAN eingeben")))
                 .build();
-        session.setCallback(new TanMediaCallback(session.getCallback(), medium));
+        session.setCallback(new TanMediaCallback(session.getCallback(), medium, result -> statement = result));
         client = session;
     }
 
@@ -44,7 +46,44 @@ final class EasyFinBank implements Bank {
     @Override public Fetch fetch(Account account) {
         Konto k = discovered.get(account.key());
         if (k == null) throw new IllegalStateException("Konto wird von der Bank derzeit nicht angeboten.");
-        return new Fetch(client.getTurnoversAsStream(k, mode).map(EasyFinBank::convert).toList(), false);
+        statement = null;
+        try {
+            var entries = client.getTurnoversAsStream(k, mode).map(EasyFinBank::convert).toList();
+            var balance = statement == null ? null : closingBalance(statement.getDataPerDay(), account);
+            return new Fetch(entries, false, balance);
+        } finally {
+            statement = null;
+        }
+    }
+
+    // The line-level saldo may be calculated from an unknown opening balance.
+    // Only use dated closing balances from the booked part of the same turnover job.
+    static BookedBalance closingBalance(List<GVRKUms.BTag> days, Account account) {
+        BookedBalance latest = null;
+        boolean ambiguous = false;
+        boolean latestFinal = false;
+        String currency = account.details().getOrDefault("Währung", "");
+        for (var day : days) {
+            Saldo end = day.end;
+            if (end == null || end.timestamp == null || end.value == null) continue;
+            if (day.my != null && !str(day.my.iban).isBlank() && !account.iban().isBlank()
+                    && !day.my.iban.equalsIgnoreCase(account.iban())) continue;
+            String unit = str(end.value.getCurr());
+            if (unit.isBlank() || (!currency.isBlank() && !currency.equals(unit))) continue;
+            var candidate = new BookedBalance(end.value.getBigDecimalValue(), unit, end.timestamp.toInstant());
+            int order = latest == null ? 1 : candidate.asOf().compareTo(latest.asOf());
+            // MT940 can report intermediate and final balances for the same statement date.
+            boolean isFinal = day.endtype == 'F';
+            if (order == 0) order = Boolean.compare(isFinal, latestFinal);
+            if (order > 0) {
+                latest = candidate;
+                latestFinal = isFinal;
+                ambiguous = false;
+            } else if (order == 0 && !candidate.equals(latest)) {
+                ambiguous = true;
+            }
+        }
+        return ambiguous ? null : latest;
     }
 
     static Entry convert(UmsLine u) {

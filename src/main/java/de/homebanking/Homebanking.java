@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.*;
 import javax.swing.*;
-import net.miginfocom.swing.MigLayout;
 
 public final class Homebanking {
     private final JFrame frame = new JFrame("Homebanking");
@@ -71,17 +70,31 @@ public final class Homebanking {
         tabs.removeAll();
         for (Ledger ledger : archive.ledgers()) {
             if (!ledger.managed()) continue;
-            var panel = new LedgerPanel(ledger, () -> refresh(Set.of(ledger.id())));
+            var panel = new LedgerPanel(ledger, () -> refresh(Set.of(ledger.id())), edited -> {
+                if (busy || archive.ledgers().stream().noneMatch(current -> current == ledger)) return;
+                Archive next = archive.replace(edited);
+                run("Geldtöpfe werden gespeichert …", () -> {
+                    store.save(next);
+                    return next;
+                }, updated -> accept(updated, "Geldtöpfe gespeichert."));
+            });
             tabs.addTab(ledger.account().label(), panel);
             if (ledger.id().equals(active)) tabs.setSelectedComponent(panel);
         }
-        setBusy(false);
+        setBusy(busy);
     }
+
+    private void accept(Archive updated, String message) {
+        archive = updated;
+        rebuild();
+        status.setText(message);
+    }
+
     private void setBusy(boolean value) {
         busy = value;
         configure.setEnabled(!value);
         all.setEnabled(!value && tabs.getTabCount() > 0);
-        for (Component c : tabs.getComponents()) if (c instanceof LedgerPanel p) p.fetch.setEnabled(!value);
+        for (Component c : tabs.getComponents()) if (c instanceof LedgerPanel p) p.setBusy(value);
     }
 
     private void configure() {
@@ -92,62 +105,28 @@ public final class Homebanking {
                 "Zugang auswählen oder hinzufügen", "Bankzugänge", JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
         if (option == null) return;
         Login old = option instanceof Login login ? login : null;
-        JPanel form = new JPanel(new MigLayout("wrap 2", "[][grow,fill]"));
-        JTextField label = field(form, "Bezeichnung", old == null ? "" : old.label());
-        JTextField bank = field(form, "Bank (BLZ oder BIC)", old == null ? "" : old.bank());
-        JTextField user = field(form, "Benutzerkennung", old == null ? "" : old.user());
-        JTextField customer = field(form, "Kunden-ID (falls abweichend)", old == null ? "" : old.customer());
-        var format = new JComboBox<>(new String[]{"camt", "MT940"});
-        format.setSelectedIndex(old == null || old.camt() ? 0 : 1);
-        form.add(new JLabel("Umsatzformat"));
-        form.add(format);
-        // Bank and user identify the source of an existing archive.
-        if (old != null) { bank.setEditable(false); user.setEditable(false); customer.setEditable(false); }
-        while (JOptionPane.showConfirmDialog(frame, form, "Bankzugang einrichten", JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            if (label.getText().isBlank() || bank.getText().isBlank() || user.getText().isBlank()) {
-                JOptionPane.showMessageDialog(frame, "Bitte Bezeichnung, Bank und Benutzerkennung ausfüllen.");
-                continue;
+        var settings = new BankSettings(archive, old);
+        run("Bankzugang bearbeiten …", () -> {
+            while (true) {
+                var decision = onEdt(() -> settings.ask(frame));
+                if (decision == null) throw new CancellationException();
+                if (!decision.discover()) {
+                    store.save(decision.draft());
+                    return decision.draft();
+                }
+                try (Bank client = open(decision.login(), pin(decision.login()), this::tan, this::method)) {
+                    List<Account> offered = client.accounts();
+                    if (offered.isEmpty()) throw new IllegalStateException("Der Zugang liefert keine Konten.");
+                    onEdt(() -> { settings.discovered(decision, offered); return null; });
+                } catch (RuntimeException e) {
+                    if (!Refresh.cancelled(e)) onEdt(() -> {
+                        JOptionPane.showMessageDialog(frame, Refresh.message(e), "Konten konnten nicht ermittelt werden",
+                                JOptionPane.ERROR_MESSAGE);
+                        return null;
+                    });
+                }
             }
-            Login login = new Login(old == null ? UUID.randomUUID() : old.id(), label.getText().strip(),
-                    bank.getText().strip(), user.getText().strip(), customer.getText().isBlank() ?
-                    user.getText().strip() : customer.getText().strip(), format.getSelectedIndex() == 0);
-            run("Konten werden ermittelt …", () -> {
-                List<Account> offered;
-                try (Bank client = open(login, pin(login), this::tan, this::method)) { offered = client.accounts(); }
-                if (offered.isEmpty()) throw new IllegalStateException("Der Zugang liefert keine Konten.");
-                var selected = onEdt(() -> selectAccounts(login, offered));
-                var updated = archive.configure(login, offered, selected);
-                store.save(updated);
-                return updated;
-            }, updated -> { archive = updated; rebuild(); status.setText("Bankzugang gespeichert."); });
-            return;
-        }
-    }
-
-    private static JTextField field(JPanel panel, String name, String value) {
-        panel.add(new JLabel(name));
-        var field = new JTextField(value, 25);
-        panel.add(field);
-        return field;
-    }
-    private Set<String> selectAccounts(Login login, List<Account> offered) {
-        var panel = new JPanel(new MigLayout("wrap 1"));
-        Map<String,JCheckBox> boxes = new LinkedHashMap<>();
-        for (Account account : offered) {
-            boolean selected = archive.ledgers().stream().anyMatch(l -> l.login().equals(login.id()) &&
-                    l.account().key().equals(account.key()) && l.managed());
-            var box = new JCheckBox(account.toString(), selected || offered.size() == 1);
-            panel.add(box);
-            boxes.put(account.key(), box);
-        }
-        var scroll = new JScrollPane(panel);
-        scroll.setPreferredSize(new Dimension(480, Math.min(350, 48 + offered.size()*34)));
-        if (JOptionPane.showConfirmDialog(frame, scroll, "Zu verwaltende Konten auswählen",
-                JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) throw new CancellationException();
-        Set<String> selected = new HashSet<>();
-        boxes.forEach((key,box) -> { if (box.isSelected()) selected.add(key); });
-        return selected;
+        }, updated -> accept(updated, "Bankzugang und Geldtöpfe gespeichert."));
     }
 
     private Bank open(Login login, String pin, Function<String,String> tan, Function<Map<String,String>,String> method) {
@@ -208,6 +187,7 @@ public final class Homebanking {
     }
 
     private <T> void run(String message, Callable<T> action, Consumer<T> done) {
+        if (busy) return;
         setBusy(true);
         status.setText(message);
         new SwingWorker<T,Void>() {
