@@ -14,6 +14,8 @@ public final class Homebanking {
     private final JFrame frame = new JFrame("Homebanking");
     private final JButton configure = new JButton("Bankzugänge …");
     private final JButton all = new JButton("Alle abrufen");
+    private final JButton importReceipts = new JButton("Belege importieren …");
+    private final JButton settings = new JButton("Programmeinstellungen …");
     private final JTabbedPane tabs = new JTabbedPane();
     private final JLabel status = new JLabel();
     private final WorkbookStore store;
@@ -40,6 +42,10 @@ public final class Homebanking {
         var tools = new JPanel(new FlowLayout(FlowLayout.LEADING));
         tools.add(configure);
         tools.add(all);
+        tools.add(importReceipts);
+        tools.add(settings);
+        importReceipts.addActionListener(e -> importReceipts());
+        settings.addActionListener(e -> editProgramSettings());
         configure.addActionListener(e -> configure());
         all.addActionListener(e -> refresh(archiveIds()));
         frame.add(tools, BorderLayout.NORTH);
@@ -77,7 +83,7 @@ public final class Homebanking {
                     store.save(next);
                     return next;
                 }, updated -> accept(updated, "Geldtöpfe gespeichert."));
-            });
+            }, this::openReceipt);
             tabs.addTab(ledger.account().label(), panel);
             if (ledger.id().equals(active)) tabs.setSelectedComponent(panel);
         }
@@ -93,8 +99,46 @@ public final class Homebanking {
     private void setBusy(boolean value) {
         busy = value;
         configure.setEnabled(!value);
+        importReceipts.setEnabled(!value);
+        settings.setEnabled(!value);
         all.setEnabled(!value && tabs.getTabCount() > 0);
         for (Component c : tabs.getComponents()) if (c instanceof LedgerPanel p) p.setBusy(value);
+    }
+
+    private void importReceipts() {
+        if (busy) return;
+        var chooser = new JFileChooser();
+        chooser.setDialogTitle("Belegbilder auswählen");
+        chooser.setMultiSelectionEnabled(true);
+        chooser.setAcceptAllFileFilterUsed(false);
+        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Belegbilder (JPEG, PNG)", "jpg", "jpeg", "png"));
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        var paths = Arrays.stream(chooser.getSelectedFiles()).map(file -> file.toPath().toAbsolutePath().normalize()).toList();
+        if (paths.isEmpty()) return;
+        setBusy(true);
+        try {
+            ReceiptImportPanel.showDialog(frame, paths, archive, store, updated -> accept(updated, "Belegimport beendet."));
+        } finally { setBusy(false); }
+    }
+
+    private void editProgramSettings() {
+        run("Programmeinstellungen öffnen …", () -> {
+            var prefs = ProgramSettings.node();
+            var current = ProgramSettings.load(prefs);
+            var edited = onEdt(() -> current.edit(frame));
+            if (edited != null) edited.save(prefs);
+            return edited != null;
+        }, changed -> status.setText(changed ? "Programmeinstellungen gespeichert." : "Bereit."));
+    }
+
+    private void openReceipt(String filename) {
+        run("Beleg wird geöffnet …", () -> {
+            Path path = new ReceiptArchive(store.receiptDirectory()).resolve(filename);
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN))
+                throw new java.io.IOException("Kein Standardbildbetrachter verfügbar. Belegdatei: " + path);
+            Desktop.getDesktop().open(path.toFile());
+            return path;
+        }, path -> status.setText("Beleg geöffnet: " + path.getFileName()));
     }
 
     private void configure() {

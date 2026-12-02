@@ -93,7 +93,7 @@ class PotWorkbookTest {
             Sheet sheet = book.getSheetAt(1);
             int start = sheet.getLastRowNum() - 3;
             assertEquals(2, book.getNumberOfSheets());
-            assertEquals("Homebanking V2", book.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
+            assertEquals("Homebanking V3", book.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
             assertEquals(List.of(newer.id(), future.id(), old.id(), past.id()), ledger.history().stream().map(Movement::id).toList());
             for (int i = 0; i < 4; i++)
                 assertEquals(ledger.history().get(i).id().toString(), sheet.getRow(start+i).getCell(0).getStringCellValue());

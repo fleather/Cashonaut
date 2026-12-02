@@ -15,7 +15,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 final class WorkbookStore {
     private static final String META = "Konfiguration";
     private static final String LEGACY = "Homebanking V1";
-    private static final String FORMAT = "Homebanking V2";
+    private static final String POTS = "Homebanking V2", FORMAT = "Homebanking V3";
     private static final String BANK = "BANK_TRANSACTION", TRANSFER = "INTERNAL_TRANSFER";
     private static final List<String> POT_HEAD = List.of("Topf-ID", "Name", "Archiviert");
     private static final List<String> MOVEMENT_COLUMNS = List.of("Datensatztyp", "Topf-ID",
@@ -28,6 +28,8 @@ final class WorkbookStore {
     private boolean loaded;
 
     WorkbookStore(Path path) { this.path = path.toAbsolutePath().normalize(); }
+
+    Path receiptDirectory() { return path.resolveSibling("belege"); }
 
     Archive load() throws IOException {
         loaded = false;
@@ -119,6 +121,7 @@ final class WorkbookStore {
         ledger.entries().forEach(e -> extra.addAll(e.details().keySet()));
         List<String> headers = new ArrayList<>(HEAD);
         headers.addAll(MOVEMENT_COLUMNS);
+        headers.add("Belegdatei");
         headers.addAll(extra);
         row(sheet, r++, headers.toArray());
         // Retain original archive order independently of the chronological spreadsheet view.
@@ -130,8 +133,9 @@ final class WorkbookStore {
             if (movement instanceof Entry e) {
                 data = row(sheet, r++, e.id(), e.status(), e.booking(), e.valueDate(), null, e.currency(),
                         e.party(), e.iban(), e.purpose(), e.text(), e.reference(), null, BANK,
-                        ledger.assignments().get(e.id()), null, null, positions.get(e.id()));
-                int c = HEAD.size() + MOVEMENT_COLUMNS.size();
+                        ledger.assignments().get(e.id()), null, null, positions.get(e.id()),
+                        e.receipt().isEmpty() ? null : e.receipt());
+                int c = HEAD.size() + MOVEMENT_COLUMNS.size() + 1;
                 for (String field : extra) {
                     if (e.details().containsKey(field)) data.createCell(c).setCellValue(e.details().get(field));
                     c++;
@@ -173,7 +177,8 @@ final class WorkbookStore {
         Ledger.check(meta != null, "Das Tabellenblatt „Konfiguration“ fehlt.");
         Row info = meta.getRow(0);
         boolean legacy = LEGACY.equals(s(info,0));
-        Ledger.check(legacy || FORMAT.equals(s(info,0)), "Unbekannte Archivversion.");
+        boolean receipts = FORMAT.equals(s(info,0));
+        Ledger.check(legacy || POTS.equals(s(info,0)) || receipts, "Unbekannte Archivversion.");
         int banks = count(info,1), accounts = count(info,2);
         require(book.getNumberOfSheets() == accounts + 1 && meta.getLastRowNum() == banks + accounts);
         List<Login> logins = new ArrayList<>();
@@ -193,7 +198,7 @@ final class WorkbookStore {
             String name = s(r,4);
             require(s(r,0).equals("Konto") && ledgerIds.add(id) && loginIds.contains(login) && sheetNames.add(name));
             try {
-                Ledger ledger = readLedger(book.getSheet(name), id, login, bool(r,3), legacy);
+                Ledger ledger = readLedger(book.getSheet(name), id, login, bool(r,3), legacy, receipts);
                 require(accountKeys.add(List.of(login.toString(), ledger.account().key())));
                 ledgers.add(ledger);
             } catch (RuntimeException e) {
@@ -203,7 +208,7 @@ final class WorkbookStore {
         return new Archive(logins, ledgers);
     }
 
-    private static Ledger readLedger(Sheet sheet, UUID id, UUID login, boolean managed, boolean legacy) {
+    private static Ledger readLedger(Sheet sheet, UUID id, UUID login, boolean managed, boolean legacy, boolean receipts) {
         Ledger.check(sheet != null, "Das zugehörige Tabellenblatt fehlt.");
         Row info = sheet.getRow(0);
         int fields = count(info, 3), movements = count(info, 4), pots = legacy ? 0 : count(info, 5);
@@ -241,6 +246,8 @@ final class WorkbookStore {
             checkHeader(head, extra, MOVEMENT_COLUMNS);
             extra += MOVEMENT_COLUMNS.size();
         }
+        int receiptColumn = extra;
+        if (receipts) checkHeader(head, extra++, List.of("Belegdatei"));
         List<String> detailKeys = new ArrayList<>();
         for (int c = extra; c < head.getLastCellNum(); c++) detailKeys.add(s(head,c));
         require(new HashSet<>(detailKeys).size() == detailKeys.size());
@@ -268,9 +275,11 @@ final class WorkbookStore {
                     if (!absent(data,13)) assignments.put(movement, uuid(data,13));
                 }
                 entries.add(new Entry(movement, Status.valueOf(s(data,1)), date(data,2), date(data,3), amount,
-                        s(data,5), s(data,6), s(data,7), s(data,8), s(data,9), s(data,10), details));
+                        s(data,5), s(data,6), s(data,7), s(data,8), s(data,9), s(data,10), details,
+                        receipts && !absent(data,receiptColumn) ? s(data,receiptColumn) : ""));
             } else {
                 Ledger.check(TRANSFER.equals(type), "Unbekannter Datensatztyp: " + type);
+                if (receipts) require(absent(data,receiptColumn));
                 for (int bankField : List.of(1,3,6,7,9,10,13)) require(absent(data,bankField));
                 for (int c = extra; c < data.getLastCellNum(); c++) require(absent(data,c));
                 transfers.add(new Transfer(movement, LocalDate.parse(s(data,2)), uuid(data,14), uuid(data,15),

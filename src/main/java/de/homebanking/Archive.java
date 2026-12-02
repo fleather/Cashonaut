@@ -17,12 +17,28 @@ enum Status { BOOKED, PENDING }
 
 record Entry(UUID id, Status status, LocalDate booking, LocalDate valueDate, BigDecimal amount,
              String currency, String party, String iban, String purpose, String text,
-             String reference, Map<String,String> details) implements Movement {
+             String reference, Map<String,String> details, String receipt) implements Movement {
+    Entry(UUID id, Status status, LocalDate booking, LocalDate valueDate, BigDecimal amount, String currency,
+          String party, String iban, String purpose, String text, String reference, Map<String,String> details) {
+        this(id, status, booking, valueDate, amount, currency, party, iban, purpose, text, reference, details, "");
+    }
+
+    Entry withReceipt(String filename) {
+        Ledger.check(receipt.isEmpty(), "Die Bankbuchung hat bereits einen Beleg.");
+        Ledger.check(!filename.isBlank(), "Der Belegdateiname fehlt.");
+        return new Entry(id, status, booking, valueDate, amount, currency, party, iban, purpose, text,
+                reference, details, filename);
+    }
+
     Entry {
         Objects.requireNonNull(id);
         Objects.requireNonNull(status);
         amount = amount.stripTrailingZeros();
         details = Map.copyOf(details);
+        if (!receipt.isEmpty()) {
+            Ledger.check(status == Status.BOOKED, "Nur endgültige Bankbuchungen dürfen Belege haben.");
+            Receipts.checkFilename(receipt);
+        }
     }
 
     Object identity() {
@@ -43,7 +59,11 @@ record Archive(List<Login> logins, List<Ledger> ledgers) {
         logins = List.copyOf(logins);
         ledgers = List.copyOf(ledgers);
         Set<UUID> localIds = new HashSet<>();
+        Set<String> filenames = new HashSet<>();
         for (Ledger ledger : ledgers) {
+            for (Entry entry : ledger.entries())
+                if (!entry.receipt().isEmpty())
+                    Ledger.check(filenames.add(entry.receipt().toLowerCase(Locale.ROOT)), "Beleg mehrfach verknüpft: " + entry.receipt());
             for (Pot pot : ledger.pots())
                 Ledger.check(localIds.add(pot.id()), "Topf-ID in mehreren Konten: " + pot.id());
             for (Transfer transfer : ledger.transfers())

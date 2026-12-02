@@ -203,6 +203,19 @@ record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry>
         throw new IllegalArgumentException("Umschichtung fehlt.");
     }
 
+    Ledger attachReceipt(UUID booking, String filename) {
+        check(managed, "Das Konto ist nicht aktiv.");
+        var updated = new ArrayList<>(entries);
+        for (int i = 0; i < updated.size(); i++) {
+            Entry entry = updated.get(i);
+            if (entry.id().equals(booking)) {
+                updated.set(i, entry.withReceipt(filename));
+                return new Ledger(id, login, account, managed, updated, balance, pots, assignments, transfers);
+            }
+        }
+        throw new IllegalArgumentException("Bankbuchung fehlt.");
+    }
+
     Ledger merge(Fetch fetch) {
         List<Entry> merged = new ArrayList<>();
         Map<Object,Integer> available = new HashMap<>();

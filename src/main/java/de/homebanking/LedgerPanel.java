@@ -12,6 +12,19 @@ import javax.swing.table.*;
 import net.miginfocom.swing.MigLayout;
 
 final class LedgerPanel extends JPanel {
+    private static final Icon RECEIPT_ICON = new Icon() {
+        public int getIconWidth() { return 16; }
+        public int getIconHeight() { return 16; }
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics paper = g.create(x, y, 16, 16);
+            try {
+                paper.setColor(c.getForeground());
+                paper.drawPolygon(new int[]{2, 13, 13, 11, 9, 7, 5, 2},
+                        new int[]{1, 1, 14, 12, 14, 12, 14, 12}, 8);
+                for (int line = 4; line <= 8; line += 2) paper.drawLine(4, line, 11, line);
+            } finally { paper.dispose(); }
+        }
+    };
     private static final Icon TRANSFER_ICON = new Icon() {
         public int getIconWidth() { return 16; }
         public int getIconHeight() { return 14; }
@@ -36,11 +49,16 @@ final class LedgerPanel extends JPanel {
     LedgerPanel(Ledger ledger, Runnable refresh) { this(ledger, refresh, null); }
 
     LedgerPanel(Ledger ledger, Runnable refresh, Consumer<Ledger> save) {
+        this(ledger, refresh, save, null);
+    }
+
+    LedgerPanel(Ledger ledger, Runnable refresh, Consumer<Ledger> save, Consumer<String> openReceipt) {
         super(new BorderLayout());
         this.ledger = ledger;
         this.save = save;
         names = new PotNames(ledger);
-        rows = ledger.history();
+        var model = new EntriesTable(ledger, names);
+        rows = model.rows;
         boolean active = names.active().size() > 1;
         var top = new JPanel(new MigLayout("fillx", "[grow,fill][][]"));
         String saldo = "";
@@ -57,13 +75,17 @@ final class LedgerPanel extends JPanel {
         top.add(fetch);
         add(top, BorderLayout.NORTH);
 
-        var model = new EntriesTable(active || !ledger.transfers().isEmpty() || !ledger.assignments().isEmpty());
         history = new JTable(model) {
             @Override public Component prepareRenderer(TableCellRenderer renderer, int row, int col) {
                 Component c = super.prepareRenderer(renderer, row, col);
                 if (c instanceof JLabel label) {
                     boolean internal = rows.get(row) instanceof Transfer && "Vorgang".equals(getColumnName(col));
-                    label.setIcon(internal ? TRANSFER_ICON : null);
+                    boolean receipt = convertColumnIndexToModel(col) == EntriesTable.RECEIPT_COLUMN
+                            && rows.get(row) instanceof Entry e && !e.receipt().isEmpty();
+                    label.setIcon(receipt ? RECEIPT_ICON : internal ? TRANSFER_ICON : null);
+                    if (receipt) label.setText("");
+                    label.setHorizontalAlignment(receipt ? SwingConstants.CENTER : SwingConstants.LEADING);
+                    label.setToolTipText(receipt ? "Beleg öffnen: " + ((Entry) rows.get(row)).receipt() : null);
                 }
                 if (!isRowSelected(row)) c.setForeground(rows.get(row) instanceof Entry entry
                         && entry.status() == Status.PENDING ? Color.GRAY : getForeground());
@@ -77,11 +99,18 @@ final class LedgerPanel extends JPanel {
         history.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         for (int i = 0; i < history.getColumnCount(); i++)
             history.getColumnModel().getColumn(i).setPreferredWidth(switch (model.getColumnName(i)) {
+                case "Beleg" -> 54;
                 case "Verwendungszweck" -> 320;
                 case "Topf" -> 230;
                 default -> 140;
             });
         history.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (!history.isEnabled() || openReceipt == null || !SwingUtilities.isLeftMouseButton(e) || e.getClickCount() != 1) return;
+                int row = history.rowAtPoint(e.getPoint()), col = history.columnAtPoint(e.getPoint());
+                if (row >= 0 && col >= 0 && history.convertColumnIndexToModel(col) == EntriesTable.RECEIPT_COLUMN
+                        && rows.get(row) instanceof Entry entry && !entry.receipt().isEmpty()) openReceipt.accept(entry.receipt());
+            }
             @Override public void mousePressed(MouseEvent e) { showMenu(e); }
             @Override public void mouseReleased(MouseEvent e) { showMenu(e); }
             private void showMenu(MouseEvent e) {
@@ -165,49 +194,4 @@ final class LedgerPanel extends JPanel {
         }
     }
 
-    private final class EntriesTable extends AbstractTableModel {
-        private final List<String> columns;
-        private final int extraStart;
-
-        EntriesTable(boolean withPots) {
-            columns = new ArrayList<>(withPots ?
-                    List.of("Buchungsdatum", "Topf", "Vorgang", "Betrag", "Topfbetrag", "Währung", "Wertstellung") :
-                    List.of("Buchungsdatum", "Wertstellung", "Betrag", "Währung"));
-            columns.addAll(List.of("Gegenpartei", "Gegen-IBAN", "Verwendungszweck", "Buchungstext"));
-            if (!withPots) columns.add("Status");
-            extraStart = columns.size();
-            ledger.entries().stream().flatMap(e -> e.details().keySet().stream()).distinct().sorted().forEach(columns::add);
-        }
-
-        public int getRowCount() { return rows.size(); }
-        public int getColumnCount() { return columns.size(); }
-        public String getColumnName(int c) { return columns.get(c); }
-        public Object getValueAt(int r, int c) {
-            Movement movement = rows.get(r);
-            String key = columns.get(c);
-            if (c >= extraStart) return movement instanceof Entry e ? e.details().get(key) : null;
-            if (key.equals("Buchungsdatum")) return movement.booking();
-            if (key.equals("Verwendungszweck")) return movement.purpose();
-            if (movement instanceof Transfer t) return switch (key) {
-                case "Topf" -> names.get(t.source()) + " → " + names.get(t.target());
-                case "Vorgang" -> "Umschichtung";
-                case "Topfbetrag" -> PotTable.money(t.amount(), t.currency());
-                default -> null;
-            };
-            Entry e = (Entry) movement;
-            return switch (key) {
-                case "Topf" -> e.status() == Status.PENDING ? null :
-                        names.get(ledger.assignments().getOrDefault(e.id(), Pot.FREE)).label();
-                case "Status" -> e.status();
-                case "Vorgang" -> e.status() == Status.PENDING ? "Vorgemerkt" : "Bankbuchung";
-                case "Wertstellung" -> e.valueDate();
-                case "Betrag" -> e.amount().toPlainString();
-                case "Währung" -> e.currency();
-                case "Gegenpartei" -> e.party();
-                case "Gegen-IBAN" -> e.iban();
-                case "Buchungstext" -> e.text();
-                default -> null;
-            };
-        }
-    }
 }
