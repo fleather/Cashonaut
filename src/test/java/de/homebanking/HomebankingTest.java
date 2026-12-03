@@ -20,6 +20,22 @@ class HomebankingTest {
     final Login login = new Login(UUID.randomUUID(),"Hausbank","12345678","test","kunde",true);
     final Account a = new Account("a","Girokonto","DE1", Map.of("Name","Müller"));
     final Account b = new Account("b","Sparkonto","DE2", Map.of());
+    @Test void queueFailureIncludesTheNestedFinTsValidationError() {
+        org.kapott.hbci.manager.HBCIUtils.initThread(new Properties(),
+                new org.kapott.hbci.callback.HBCICallbackConsole());
+        try {
+            String validation = "Property my.number wurde nicht gesetzt";
+            var cause = new org.kapott.hbci.exceptions.InvalidUserDataException(validation);
+            String queue = "Fehler beim Hinzufügen des Auftrages KUmsZeitCamt1 zum aktuellen Dialog";
+            var failure = new IllegalStateException("Fetching turnovers failed: " + queue,
+                    new org.kapott.hbci.exceptions.HBCI_Exception(queue, cause));
+            assertEquals(failure.getMessage() + "\n" + validation, Refresh.message(failure));
+            assertEquals(validation, Refresh.message(cause));
+        } finally {
+            org.kapott.hbci.manager.HBCIUtils.doneThread();
+        }
+    }
+
     @Test void showsNestedBankErrorsWithoutProtocolParametersOrDuplicates() {
         org.kapott.hbci.manager.HBCIUtils.initThread(new Properties(),
                 new org.kapott.hbci.callback.HBCICallbackConsole());

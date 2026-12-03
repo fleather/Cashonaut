@@ -6,6 +6,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.GV_Result.GVRKUms.UmsLine;
+import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.structures.*;
 
 final class EasyFinBank implements Bank {
@@ -46,6 +47,7 @@ final class EasyFinBank implements Bank {
     @Override public Fetch fetch(Account account) {
         Konto k = discovered.get(account.key());
         if (k == null) throw new IllegalStateException("Konto wird von der Bank derzeit nicht angeboten.");
+        if (mode == GetTurnoversModeEnum.KUmsAllCamt) prepareCamtAccount(k);
         statement = null;
         try {
             var entries = client.getTurnoversAsStream(k, mode).map(EasyFinBank::convert).toList();
@@ -54,6 +56,22 @@ final class EasyFinBank implements Bank {
         } finally {
             statement = null;
         }
+    }
+
+    static void prepareCamtAccount(Konto k) {
+        if (str(k.iban).isBlank())
+            throw new IllegalStateException("Für den camt-Abruf fehlt die IBAN in den Kontodaten der Bank.");
+        if (!str(k.bic).isBlank()) return;
+
+        // Use the account's own routing code. A login can also offer accounts at another bank.
+        if (k.iban.matches("DE[0-9]{20}") && HBCIUtils.checkIBANCRC(k.iban)) {
+            var bank = HBCIUtils.getBankInfo(k.iban.substring(4, 12));
+            if (bank != null && !str(bank.getBic()).isBlank()) {
+                k.bic = bank.getBic();
+                return;
+            }
+        }
+        throw new IllegalStateException("Für den camt-Abruf fehlt die BIC. Sie ließ sich auch im Bankverzeichnis nicht ermitteln.");
     }
 
     // The line-level saldo may be calculated from an unknown opening balance.

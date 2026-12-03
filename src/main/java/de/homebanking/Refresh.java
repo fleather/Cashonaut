@@ -3,6 +3,8 @@ package de.homebanking;
 import java.util.*;
 import java.util.function.*;
 import java.util.concurrent.CancellationException;
+import org.kapott.hbci.exceptions.InvalidUserDataException;
+import org.kapott.hbci.exceptions.NoValueGivenException;
 import org.kapott.hbci.exceptions.ProcessException;
 import org.kapott.hbci.status.HBCIStatus;
 
@@ -56,14 +58,17 @@ final class Refresh {
     static String message(Throwable e) {
         if (cancelled(e)) return "Abgebrochen";
         String summary = Objects.toString(e.getMessage(), e.getClass().getSimpleName());
-        Set<String> bankErrors = new LinkedHashSet<>();
+        Set<String> details = new LinkedHashSet<>();
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof ProcessException process && process.getMsgStatus() != null) {
-                addErrors(bankErrors, process.getMsgStatus().globStatus);
-                addErrors(bankErrors, process.getMsgStatus().segStatus);
+                addErrors(details, process.getMsgStatus().globStatus);
+                addErrors(details, process.getMsgStatus().segStatus);
+            } else if (cause instanceof InvalidUserDataException || cause instanceof NoValueGivenException) {
+                String detail = cause.getMessage();
+                if (detail != null && !detail.isBlank() && !summary.contains(detail)) details.add(detail);
             }
         }
-        return bankErrors.isEmpty() ? summary : summary + "\n" + String.join("\n", bankErrors);
+        return details.isEmpty() ? summary : summary + "\n" + String.join("\n", details);
     }
 
     private static void addErrors(Set<String> errors, HBCIStatus status) {
