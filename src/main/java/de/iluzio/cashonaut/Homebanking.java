@@ -16,7 +16,7 @@ public final class Homebanking {
     private final JButton all = new JButton("Alle abrufen");
     private final JButton importReceipts = new JButton("Belege importieren …");
     private final JButton settings = new JButton("Programmeinstellungen …");
-    private final JTabbedPane tabs = new JTabbedPane();
+    private final JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
     private final JLabel status = new JLabel();
     private final WorkbookStore store;
     private Archive archive;

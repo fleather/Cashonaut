@@ -10,7 +10,7 @@ final class BankSettings extends JPanel {
     record Decision(Login login, Archive draft, boolean discover) {}
     private final JTextField label, bank, user, customer;
     private final JComboBox<String> format = new JComboBox<>(new String[]{"camt", "MT940"});
-    final JTabbedPane accounts = new JTabbedPane();
+    final JTabbedPane accounts = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
     private Archive draft;
     private final UUID loginId;
 
@@ -57,8 +57,13 @@ final class BankSettings extends JPanel {
         String[] options = hasAccounts ? new String[]{"Speichern", discover, "Abbrechen"} :
                 new String[]{discover, "Abbrechen"};
         while (true) {
-            int chosen = JOptionPane.showOptionDialog(parent, this, "Bankzugang und Konten",
-                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+            var pane = new JOptionPane(this, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
+                    null, options, options[0]);
+            var dialog = pane.createDialog(parent, "Bankzugang und Konten");
+            dialog.setResizable(true);
+            dialog.setVisible(true);
+            dialog.dispose();
+            int chosen = Arrays.asList(options).indexOf(pane.getValue());
             if (chosen < 0 || chosen == options.length - 1) return null;
             if (label.getText().isBlank() || bank.getText().isBlank() || user.getText().isBlank()) {
                 JOptionPane.showMessageDialog(parent, "Bitte Bezeichnung, Bank und Benutzerkennung ausfüllen.");
@@ -67,10 +72,17 @@ final class BankSettings extends JPanel {
             var login = new Login(loginId, label.getText().strip(), bank.getText().strip(), user.getText().strip(),
                     customer.getText().isBlank() ? user.getText().strip() : customer.getText().strip(),
                     format.getSelectedIndex() == 0);
-            var edited = draft.configure(login, List.of(), Set.of());
-            for (Component tab : accounts.getComponents()) edited = edited.replace(((AccountSettings) tab).result());
-            return new Decision(login, edited, options[chosen].equals(discover));
+            return new Decision(login, editedDraft(login), options[chosen].equals(discover));
         }
+    }
+
+    Archive editedDraft(Login login) {
+        var edited = draft.configure(login, List.of(), Set.of());
+        for (int i = 0; i < accounts.getTabCount(); i++) {
+            var tab = (AccountSettings) accounts.getComponentAt(i);
+            edited = edited.replace(tab.result());
+        }
+        return edited;
     }
 
     void discovered(Decision decision, List<Account> offered) {

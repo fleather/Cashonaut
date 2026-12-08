@@ -56,11 +56,17 @@ class PotUiTest extends PotFixture {
         SwingUtilities.invokeAndWait(() -> {
             var settings = new BankSettings(draft, login);
             assertEquals(2, settings.accounts.getTabCount());
+            settings.accounts.setSize(60, 200);
+            settings.accounts.doLayout();
+            assertEquals(JTabbedPane.SCROLL_TAB_LAYOUT, settings.accounts.getTabLayoutPolicy());
+            assertEquals(1, settings.accounts.getTabRunCount());
             var first = (AccountSettings) settings.accounts.getComponentAt(0);
             assertEquals(pots, first.result());
             var second = (AccountSettings) settings.accounts.getComponentAt(1);
             assertFalse(second.managed.isSelected());
             assertEquals(0, second.pots.getRowCount());
+            second.managed.doClick();
+            assertEquals(List.of(first.result(), second.result()), settings.editedDraft(login).ledgers());
         });
     }
 
