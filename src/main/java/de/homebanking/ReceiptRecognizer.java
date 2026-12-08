@@ -49,10 +49,19 @@ final class OpenAIReceipts implements ReceiptRecognizer {
         var fields = List.of("merchant", "date", "total", "currency");
         var properties = new LinkedHashMap<String,Object>();
         fields.forEach(key -> properties.put(key, Map.of("type", List.of("string", "null"))));
-        var schema = Map.of("type", "object", "properties", properties, "required", fields, "additionalProperties", false);
+        var coordinate = Map.of("type", "integer");
+        properties.put("bounds", Map.of("type", List.of("object", "null"),
+                "properties", Map.of("x", coordinate, "y", coordinate, "w", coordinate, "h", coordinate),
+                "required", List.of("x", "y", "w", "h"), "additionalProperties", false));
+        var schema = Map.of("type", "object", "properties", properties, "required", properties.keySet(), "additionalProperties", false);
         var format = Map.of("type", "json_schema", "name", "receipt", "strict", true, "schema", schema);
         var prompt = "Lies Händler, Kaufdatum (YYYY-MM-DD), Gesamtbetrag (Dezimalzahl ohne Tausendertrennzeichen) "
-                + "und Währung (ISO-Code) vom Kassenbeleg ab. Unbekannte oder unleserliche Felder ergeben null.";
+                + "und Währung (ISO-Code) vom Kassenbeleg ab. Unbekannte oder unleserliche Felder ergeben null. "
+                + "Gib in bounds das engste achsenparallele Rechteck an, das den gesamten sichtbaren Beleg "
+                + "einschließlich seiner Ränder umfasst. Beziehe dich auf das Bild in der hochgeladenen Ausrichtung, "
+                + "ohne es zum Lesen zu drehen. x und y sind die linke obere Ecke, w und h die Breite und Höhe. "
+                + "Verwende ganze Tausendstel der Bildbreite (x, w) bzw. Bildhöhe (y, h), Ursprung oben links. "
+                + "Das gesamte Bild entspricht x=0, y=0, w=1000, h=1000. Ist der Rahmen unklar, gib bounds als null zurück.";
         var instruction = JSON.toJson(Map.of("type", "input_text", "text", prompt));
         var mime = file.extension().equals("png") ? "image/png" : "image/jpeg";
         // Stream the data URL between JSON fragments so large scanner images need no full-size heap buffers.
@@ -94,7 +103,7 @@ final class OpenAIReceipts implements ReceiptRecognizer {
                         if (!"output_text".equals(field(content, "type"))) continue;
                         var data = JsonParser.parseString(field(content, "text")).getAsJsonObject();
                         return ReceiptData.extracted(field(data,"merchant"), field(data,"date"),
-                                field(data,"total"), field(data,"currency"));
+                                field(data,"total"), field(data,"currency"), bounds(data.get("bounds")));
                     }
                 }
             }
@@ -102,6 +111,22 @@ final class OpenAIReceipts implements ReceiptRecognizer {
             // The raw response may contain receipt details. Keep it out of errors and logs.
         }
         throw new IOException("Keine gültigen Belegdaten erhalten · bitte manuell eingeben.");
+    }
+
+    private static ReceiptBounds bounds(JsonElement value) {
+        if (value == null || !value.isJsonObject()) return null;
+        var box = value.getAsJsonObject();
+        try {
+            return new ReceiptBounds(coordinate(box, "x"), coordinate(box, "y"), coordinate(box, "w"), coordinate(box, "h"));
+        } catch (IllegalArgumentException | ArithmeticException invalid) {
+            return null;
+        }
+    }
+
+    private static int coordinate(JsonObject box, String name) {
+        var value = box.get(name);
+        if (!(value instanceof JsonPrimitive number) || !number.isNumber()) throw new IllegalArgumentException();
+        return number.getAsBigDecimal().intValueExact();
     }
 
     private static String field(JsonObject object, String name) {

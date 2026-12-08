@@ -60,15 +60,18 @@ class ReceiptPanelTest extends PotFixture {
         var panel = edt(() -> {
             var view = new ReceiptImportPanel(paths, archive, store, accepted::set, () -> closed.set(true),
                     () -> file -> file.source().equals(paths.getFirst())
-                            ? ReceiptData.parse("Laden", DATE.toString(), "42,85", "EUR") : ReceiptData.EMPTY);
+                            ? ReceiptData.parse("Laden", DATE.toString(), "42,85", "EUR", new ReceiptBounds(100, 200, 400, 600)) : ReceiptData.EMPTY);
             view.start();
             return view;
         });
         await(() -> button(panel, "OK").isEnabled());
-        await(() -> find(panel, JLabel.class, l -> l.getIcon() instanceof ImageIcon) != null);
+        await(() -> find(panel, JLabel.class, l -> l.getIcon() instanceof ImageIcon icon
+                && icon.getIconWidth() == 4 && icon.getIconHeight() == 6) != null);
         edt(() -> {
             var table = find(panel, JTable.class, t -> t.getModel() instanceof ReceiptImportTable);
             var history = find(panel, JTable.class, t -> t.getModel() instanceof EntriesTable);
+            table.setValueAt("Laden korrigiert", 0, 1);
+            button(panel, "Erneut zuordnen").doClick();
             assertEquals(3, table.getRowCount());
             assertFalse(history.isCellEditable(0,0));
             var accounts = find(panel, JComboBox.class, c -> c.getSelectedItem() instanceof Account);
@@ -93,7 +96,11 @@ class ReceiptPanelTest extends PotFixture {
         await(() -> accepted.get() != null);
         assertEquals(accepted.get(), store.load());
         assertEquals("", accepted.get().ledgers().getFirst().entries().getFirst().receipt());
-        assertTrue(accepted.get().ledgers().getLast().entries().getFirst().receipt().endsWith("Laden.png"));
+        String linked = accepted.get().ledgers().getLast().entries().getFirst().receipt();
+        assertTrue(linked.endsWith("Laden_korrigiert.png"));
+        var cropped = javax.imageio.ImageIO.read(store.receiptDirectory().resolve(linked).toFile());
+        assertEquals(4, cropped.getWidth());
+        assertEquals(6, cropped.getHeight());
         assertFalse(Files.exists(paths.getFirst()));
         assertFalse(Files.exists(paths.get(1)));
         assertTrue(Files.exists(paths.get(2)));

@@ -25,9 +25,8 @@ class ReceiptRecognitionTest {
     }
 
     @Test void apiRequestContainsOnlyModelExtractionSchemaInstructionAndImage() throws Exception {
-        byte[] bytes = {1, 2, 3};
-        Path source = Files.write(dir.resolve("image.png"), bytes);
-        var file = new ReceiptFile(source, ReceiptFile.hash(source), "png");
+        Path source = ReceiptArchiveTest.image(dir.resolve("image.png"), 123);
+        var file = ReceiptFile.inspect(source);
         var subscriber = HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
         var publisher = OpenAIReceipts.requestBody("test-model", file);
         publisher.subscribe(new Flow.Subscriber<ByteBuffer>() {
@@ -45,14 +44,21 @@ class ReceiptRecognitionTest {
         assertEquals("user", message.get("role").getAsString());
         var content = message.getAsJsonArray("content");
         assertEquals(2, content.size());
-        assertEquals("data:image/png;base64,AQID", content.get(1).getAsJsonObject().get("image_url").getAsString());
+        assertEquals("data:image/png;base64," + Base64.getEncoder().encodeToString(Files.readAllBytes(source)),
+                content.get(1).getAsJsonObject().get("image_url").getAsString());
         assertTrue(content.get(0).getAsJsonObject().get("text").getAsString().contains("unleserliche"));
         var format = root.getAsJsonObject("text").getAsJsonObject("format");
         assertTrue(format.get("strict").getAsBoolean());
-        assertEquals(Set.of("merchant", "date", "total", "currency"),
+        assertEquals(Set.of("merchant", "date", "total", "currency", "bounds"),
                 format.getAsJsonObject("schema").getAsJsonObject("properties").keySet());
+        var schema = format.getAsJsonObject("schema");
+        var box = schema.getAsJsonObject("properties").getAsJsonObject("bounds");
+        assertTrue(schema.getAsJsonArray("required").contains(new JsonPrimitive("bounds")));
+        assertEquals(Set.of("x", "y", "w", "h"), box.getAsJsonObject("properties").keySet());
         var data = OpenAIReceipts.parseResponse(response("""
-                {"merchant":"Müller","date":"2026-03-01","total":"42.85000000001","currency":"EUR"}"""));
+                {"merchant":"Müller","date":"2026-03-01","total":"42.85000000001","currency":"EUR",
+                 "bounds":{"x":23,"y":110,"w":950,"h":700}}"""));
+        assertEquals(new ReceiptBounds(23,110,950,700), data.bounds());
         assertEquals(LocalDate.of(2026,3,1), data.date());
         assertEquals(new BigDecimal("42.85000000001"), data.total());
     }
@@ -64,6 +70,16 @@ class ReceiptRecognitionTest {
         assertNull(partial.date());
         assertEquals(new BigDecimal("12.55"), partial.total());
         assertEquals("EUR", partial.currency());
+        assertNull(partial.bounds());
+        for (String bounds : List.of("null", "[]", "false", "{}", "{\"x\":3,\"y\":2,\"w\":0,\"h\":20}",
+                "{\"x\":-1,\"y\":0,\"w\":50,\"h\":20}", "{\"x\":900,\"y\":2,\"w\":400,\"h\":20}",
+                "{\"x\":0,\"y\":2,\"w\":3.5,\"h\":20}", "{\"x\":0,\"y\":2,\"w\":\"5\",\"h\":20}",
+                "{\"x\":0,\"y\":2,\"w\":20000000000,\"h\":20}")) {
+            var parsed = OpenAIReceipts.parseResponse(response("{\"merchant\":\"Markt\",\"total\":\"7.99\",\"bounds\":" + bounds + "}"));
+            assertNull(parsed.bounds(), bounds);
+            assertEquals("Markt", parsed.merchant());
+            assertEquals(new BigDecimal("7.99"), parsed.total());
+        }
         var invalid = OpenAIReceipts.parseResponse(response("""
                 {"merchant":"Shop","date":null,"total":"?","currency":"?"}"""));
         assertEquals("Shop", invalid.merchant());
@@ -96,13 +112,14 @@ class ReceiptRecognitionTest {
         ReceiptAnalysis.run(paths, files, file -> {
             calls.incrementAndGet();
             if (file.source().equals(failed)) throw new IOException("Netzwerkfehler");
-            return ReceiptData.parse("Laden", PotFixture.DATE.toString(), "12.55", "EUR");
+            return ReceiptData.parse("Laden", PotFixture.DATE.toString(), "12.55", "EUR", null);
         }, () -> false, update -> {
             if (update.finished()) model.ready(update.index(), update.file(), update.data(), update.status());
         });
         assertEquals(4, model.getRowCount());
         assertEquals(2, calls.get());
         assertEquals(ImportChoice.LINK, model.getValueAt(0,8));
+        assertTrue(model.getValueAt(0,6).toString().contains("ohne Belegrahmen"));
         assertEquals("Netzwerkfehler", model.getValueAt(1,6));
         assertTrue(model.isCellEditable(1,2));
         model.setValueAt(PotFixture.DATE.toString(), 1, 2);
@@ -118,7 +135,7 @@ class ReceiptRecognitionTest {
         assertTrue(paths.stream().allMatch(Files::exists));
         assertArrayEquals(before, Files.readAllBytes(dir.resolve("data.xlsx")));
         assertFalse(Files.exists(store.receiptDirectory()));
-        assertEquals(5, ReceiptFile.preview(ok, 5, 5).getWidth());
+        assertEquals(5, ReceiptFile.preview(ok, 5, 5, null).getWidth());
         var cancelled = new AtomicBoolean();
         ReceiptAnalysis.run(paths, files, file -> {
             assertFalse(cancelled.getAndSet(true));

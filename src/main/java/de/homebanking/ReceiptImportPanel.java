@@ -183,11 +183,12 @@ final class ReceiptImportPanel extends JPanel {
         if (index < 0) return;
         var row = model.rows.get(index);
         Path path = row.archivedCopy == null ? row.path : row.archivedCopy;
+        ReceiptBounds bounds = row.archivedCopy == null ? row.bounds : null;
         preview.setText("Vorschau wird geladen …");
         int width = Math.max(300, preview.getParent().getWidth() - 12);
         previewTask = new SwingWorker<ImageIcon,Void>() {
             protected ImageIcon doInBackground() throws IOException {
-                return new ImageIcon(ReceiptFile.preview(path, width, 2400));
+                return new ImageIcon(ReceiptFile.preview(path, width, 2400, bounds));
             }
             protected void done() {
                 if (isCancelled() || dismissed) return;
@@ -208,7 +209,10 @@ final class ReceiptImportPanel extends JPanel {
             protected void process(List<ReceiptAnalysis.Update> updates) {
                 if (isCancelled() || dismissed) return;
                 for (var u : updates) {
-                    if (u.finished()) model.ready(u.index(), u.file(), u.data(), u.status());
+                    if (u.finished()) {
+                        model.ready(u.index(), u.file(), u.data(), u.status());
+                        if (u.index() == receipts.getSelectedRow() && u.data().bounds() != null) showPreview();
+                    }
                     else {
                         model.rows.get(u.index()).recognition = u.status();
                         model.fireTableCellUpdated(u.index(), 6);

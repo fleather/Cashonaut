@@ -16,6 +16,7 @@ final class ReceiptImportTable extends AbstractTableModel {
     static final class Row {
         final Path path;
         ReceiptFile file;
+        ReceiptBounds bounds;
         Path archivedCopy;
         final String[] fields = {"", "", "", ""};
         List<ReceiptMatch> matches = List.of();
@@ -24,7 +25,7 @@ final class ReceiptImportTable extends AbstractTableModel {
         boolean explicitChoice;
         String recognition = "Wartet", matching = "Ausstehend", result = "";
         Row(Path path) { this.path = path; }
-        ReceiptData data() { return ReceiptData.parse(fields[0], fields[1], fields[2], fields[3]); }
+        ReceiptData data() { return ReceiptData.parse(fields[0], fields[1], fields[2], fields[3], bounds); }
     }
 
     private static final List<String> HEAD = List.of("Dateiname", "Händler", "Kaufdatum (JJJJ-MM-TT)", "Gesamtbetrag",
@@ -42,6 +43,7 @@ final class ReceiptImportTable extends AbstractTableModel {
         Row row = rows.get(index);
         row.recognition = status;
         row.file = file;
+        row.bounds = data.bounds();
         row.fields[0] = data.merchant();
         row.fields[1] = Objects.toString(data.date(), "");
         row.fields[2] = data.total() == null ? "" : data.total().toPlainString();

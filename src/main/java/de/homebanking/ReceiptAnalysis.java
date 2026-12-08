@@ -28,6 +28,7 @@ final class ReceiptAnalysis {
                     progress.accept(new Update(index, null, null, "Erkennung läuft …", false));
                     data = recognizer.read(file);
                     message = data.searchable() && !data.merchant().isEmpty() ? "Erkannt" : "Teilweise erkannt";
+                    if (data.bounds() == null) message += " · ohne Belegrahmen";
                 }
             } catch (IOException | RuntimeException ex) {
                 message = ex.getMessage() == null ? "Bildanalyse fehlgeschlagen" : ex.getMessage();

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ReceiptsTest extends PotFixture {
     @TempDir Path dir;
-    final ReceiptData data = new ReceiptData("MÜLLER Markt", DATE, new BigDecimal("42.850"), "eur");
+    final ReceiptData data = new ReceiptData("MÜLLER Markt", DATE, new BigDecimal("42.850"), "eur", null);
 
     Entry booking(int days, String amount, String currency, String merchant, Status status) {
         return new Entry(UUID.randomUUID(), status, DATE.plusDays(days), null, new BigDecimal(amount), currency,

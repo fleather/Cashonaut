@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ReceiptArchiveTest extends PotFixture {
     @TempDir Path dir;
-    final ReceiptData data = ReceiptData.parse("REWE / Markt: № 1", DATE.toString(), "42,85", "EUR");
+    final ReceiptData data = ReceiptData.parse("REWE / Markt: № 1", DATE.toString(), "42,85", "EUR", null);
     final Entry entry = entry("-42.850", "EUR", Status.BOOKED);
     final Ledger ledger = pots.merge(fetch("100", entry)).assign(entry.id(), holiday);
     final Archive archive = new Archive(List.of(login), List.of(ledger));
@@ -34,6 +34,59 @@ class ReceiptArchiveTest extends PotFixture {
         store.load();
         store.save(archive);
         return store;
+    }
+
+    @Test void archivesTheOriginalPixelRegionInBothFormatsAndRecognizesTheOriginalOnRetry() throws Exception {
+        var files = new ReceiptArchive(dir.resolve("belege"));
+        var bounds = new ReceiptBounds(215, 307, 411, 510);
+        var cropped = ReceiptData.parse("Markt", DATE.toString(), "42,85", "EUR", bounds);
+        for (String extension : List.of("png", "jpeg")) {
+            var original = new BufferedImage(101, 57, BufferedImage.TYPE_INT_RGB);
+            for (int y = 0; y < 57; y++) {
+                for (int x = 0; x < 101; x++) original.setRGB(x, y, (2 * x) << 16 | (4 * y) << 8);
+            }
+            Path path = dir.resolve("foto." + extension);
+            assertTrue(ImageIO.write(original, extension, path.toFile()));
+            var file = ReceiptFile.inspect(path);
+            var duplicate = ReceiptFile.inspect(Files.copy(path, dir.resolve("kopie." + extension)));
+            // Normalized bounds round outwards to [21, 64) x [17, 47).
+            var result = files.importAll(archive, List.of(new ReceiptArchive.Item(file, cropped, null)), unused -> fail());
+            assertTrue(result.outcomes().get(path).archived(), result.outcomes().get(path).message());
+            assertFalse(Files.exists(path));
+            Path target = result.outcomes().get(path).copy();
+            assertEquals(extension, ReceiptFile.inspect(target).extension());
+            var image = ImageIO.read(target.toFile());
+            assertEquals(43, image.getWidth());
+            assertEquals(30, image.getHeight());
+            if (extension.equals("png")) {
+                for (int y = 0; y < image.getHeight(); y++) {
+                    for (int x = 0; x < image.getWidth(); x++)
+                        assertEquals(original.getRGB(x + 21, y + 17), image.getRGB(x, y));
+                }
+            }
+            var reopened = new ReceiptArchive(dir.resolve("belege"));
+            assertEquals(target, reopened.contents().get(duplicate.hash()));
+            assertEquals(target, reopened.contents().get(ReceiptFile.hash(target)));
+            var retry = reopened.importAll(archive, List.of(new ReceiptArchive.Item(duplicate, cropped, null)), unused -> fail());
+            assertTrue(retry.outcomes().get(duplicate.source()).message().contains("Duplikat"));
+            assertTrue(Files.exists(duplicate.source()));
+        }
+    }
+
+    @Test void fullFrameKeepsOriginalBytesAndChangedCropPreventsSourceDeletion() throws Exception {
+        var files = new ReceiptArchive(dir.resolve("belege"));
+        var full = ReceiptData.parse("", "", "", "", new ReceiptBounds(0, 0, 1000, 1000));
+        var first = source("full.jpg", 123);
+        var result = files.importAll(archive, List.of(new ReceiptArchive.Item(first, full, null)), unused -> fail());
+        assertEquals(first.hash(), ReceiptFile.hash(result.outcomes().get(first.source()).copy()));
+
+        var second = source("crop.png", 432);
+        var cropped = ReceiptData.parse("Markt", DATE.toString(), "42,85", "EUR", new ReceiptBounds(0, 0, 500, 300));
+        var damaged = files.importAll(archive, List.of(new ReceiptArchive.Item(second, cropped, ref)), next ->
+                Files.writeString(files.resolve(second.filename(cropped, false)), "beschädigt"));
+        assertTrue(damaged.outcomes().get(second.source()).needsAttention());
+        assertFalse(damaged.outcomes().get(second.source()).archived());
+        assertEquals(second.hash(), ReceiptFile.hash(second.source()));
     }
 
     @Test void linkedAndUnlinkedCopiesVerifiedBeforeCleanupDuplicatesAndSkippedSourcesSurvive() throws Exception {

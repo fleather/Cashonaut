@@ -39,16 +39,23 @@ record ReceiptFile(Path source, String hash, String extension) {
         return new ReceiptFile(path, HexFormat.of().formatHex(sha.digest()), extension);
     }
 
-    static BufferedImage preview(Path path, int width, int height) throws IOException {
+    static BufferedImage preview(Path path, int width, int height, ReceiptBounds bounds) throws IOException {
         try (var input = new FileImageInputStream(path.toFile())) {
             var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) throw new IOException("Keine Bildvorschau verfügbar.");
             var reader = readers.next();
             try {
                 reader.setInput(input);
-                int step = Math.max(1, (int) Math.ceil(Math.max((double) reader.getWidth(0) / width,
-                        (double) reader.getHeight(0) / height)));
                 var options = reader.getDefaultReadParam();
+                int sourceWidth = reader.getWidth(0), sourceHeight = reader.getHeight(0);
+                if (bounds != null) {
+                    var region = bounds.pixels(sourceWidth, sourceHeight);
+                    options.setSourceRegion(region);
+                    sourceWidth = region.width;
+                    sourceHeight = region.height;
+                }
+                int step = Math.max(1, (int) Math.ceil(Math.max((double) sourceWidth / width,
+                        (double) sourceHeight / height)));
                 options.setSourceSubsampling(step, step, 0, 0);
                 return reader.read(0, options);
             } finally { reader.dispose(); }

@@ -6,8 +6,8 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
-record ReceiptData(String merchant, LocalDate date, BigDecimal total, String currency) {
-    static final ReceiptData EMPTY = new ReceiptData("", null, null, "");
+record ReceiptData(String merchant, LocalDate date, BigDecimal total, String currency, ReceiptBounds bounds) {
+    static final ReceiptData EMPTY = new ReceiptData("", null, null, "", null);
 
     ReceiptData {
         merchant = merchant.strip();
@@ -15,9 +15,9 @@ record ReceiptData(String merchant, LocalDate date, BigDecimal total, String cur
         Ledger.check(currency.isEmpty() || currency.matches("[A-Z]{3}"), "Währung als dreistelligen Code eingeben (z. B. EUR).");
     }
 
-    static ReceiptData parse(String merchant, String date, String total, String currency) {
+    static ReceiptData parse(String merchant, String date, String total, String currency, ReceiptBounds bounds) {
         return new ReceiptData(merchant, date.isBlank() ? null : LocalDate.parse(date.strip()),
-                amount(total), currency);
+                amount(total), currency, bounds);
     }
 
     private static BigDecimal amount(String total) {
@@ -27,7 +27,7 @@ record ReceiptData(String merchant, LocalDate date, BigDecimal total, String cur
         return decimal.isEmpty() ? null : new BigDecimal(decimal);
     }
 
-    static ReceiptData extracted(String merchant, String date, String total, String currency) {
+    static ReceiptData extracted(String merchant, String date, String total, String currency, ReceiptBounds bounds) {
         LocalDate parsedDate;
         try { parsedDate = LocalDate.parse(date.strip()); }
         catch (java.time.format.DateTimeParseException ex) { parsedDate = null; }
@@ -35,7 +35,7 @@ record ReceiptData(String merchant, LocalDate date, BigDecimal total, String cur
         try { parsedTotal = amount(total); }
         catch (IllegalArgumentException ex) { parsedTotal = null; }
         return new ReceiptData(merchant, parsedDate, parsedTotal,
-                currency.strip().matches("[A-Za-z]{3}") ? currency : "");
+                currency.strip().matches("[A-Za-z]{3}") ? currency : "", bounds);
     }
 
     boolean searchable() { return date != null && total != null && !currency.isEmpty(); }
