@@ -30,7 +30,7 @@ record ProgramSettings(String key, String model) {
         panel.add(new JLabel("OpenAI-Modell"));
         panel.add(modelField);
         try {
-            if (JOptionPane.showConfirmDialog(parent, panel, "Programmeinstellungen", JOptionPane.OK_CANCEL_OPTION,
+            if (Dialogs.confirm("program-settings", parent, panel, "Programmeinstellungen",
                     JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return null;
             char[] chars = password.getPassword();
             try { return new ProgramSettings(new String(chars).strip(), modelField.getText().strip()); }

@@ -44,6 +44,7 @@ final class ReceiptImportPanel extends JPanel {
         var screen = owner.getGraphicsConfiguration().getBounds();
         dialog.setSize(Math.min(1400, screen.width - 40), Math.min(850, screen.height - 70));
         dialog.setLocationRelativeTo(owner);
+        WindowPreferences.track(dialog, "receipt-import");
         dialog.setVisible(true);
     }
 
@@ -240,7 +241,7 @@ final class ReceiptImportPanel extends JPanel {
         List<ReceiptArchive.Item> items;
         try { items = model.decisions(); }
         catch (IllegalArgumentException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Importentscheidung prüfen", JOptionPane.WARNING_MESSAGE);
+            Dialogs.message("receipt-validation", this, ex.getMessage(), "Importentscheidung prüfen", JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (items.isEmpty()) { dismiss(); return; }
@@ -272,7 +273,7 @@ final class ReceiptImportPanel extends JPanel {
                             receipts.convertColumnIndexToView(model.getColumnCount() - 1), true));
                 } catch (Exception ex) {
                     status.setText("Übernahme fehlgeschlagen · " + cause(ex));
-                    JOptionPane.showMessageDialog(ReceiptImportPanel.this, cause(ex), "Belegimport", JOptionPane.ERROR_MESSAGE);
+                    Dialogs.message("receipt-import-error", ReceiptImportPanel.this, cause(ex), "Belegimport", JOptionPane.ERROR_MESSAGE);
                 } finally {
                     committing = false;
                     close.setText("Schließen");

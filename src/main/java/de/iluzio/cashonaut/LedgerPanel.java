@@ -165,8 +165,8 @@ final class LedgerPanel extends JPanel {
             if (ledger.active(shift.source()) && ledger.active(shift.target())) {
                 menu.add("Umschichtung bearbeiten …").addActionListener(e -> editTransfer(shift));
                 menu.add("Umschichtung löschen …").addActionListener(e -> {
-                    if (JOptionPane.showConfirmDialog(this, "Diese Umschichtung löschen?",
-                            "Umschichtung löschen", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
+                    if (Dialogs.confirm("transfer-delete", this, "Diese Umschichtung löschen?",
+                            "Umschichtung löschen", JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION)
                         commit(ledger.deleteTransfer(shift.id()));
                 });
             }
@@ -180,16 +180,17 @@ final class LedgerPanel extends JPanel {
 
     private void editTransfer(Transfer old) {
         var form = new TransferForm(ledger, names, old);
-        while (JOptionPane.showConfirmDialog(this, form, old == null ? "Umschichtung anlegen" : "Umschichtung bearbeiten",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        while (Dialogs.confirm(old == null ? "transfer-create" : "transfer-edit", this, form,
+                old == null ? "Umschichtung anlegen" : "Umschichtung bearbeiten", JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
                 var shift = form.value();
                 commit(old == null ? ledger.addTransfer(shift) : ledger.editTransfer(shift));
                 return;
             } catch (DateTimeParseException ex) {
-                JOptionPane.showMessageDialog(this, "Bitte ein gültiges Datum im Format JJJJ-MM-TT eingeben.");
+                Dialogs.message("transfer-validation", this, "Bitte ein gültiges Datum im Format JJJJ-MM-TT eingeben.",
+                        "Umschichtung", JOptionPane.INFORMATION_MESSAGE);
             } catch (IllegalArgumentException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage());
+                Dialogs.message("transfer-validation", this, ex.getMessage(), "Umschichtung", JOptionPane.INFORMATION_MESSAGE);
             }
         }
     }

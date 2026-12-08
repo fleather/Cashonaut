@@ -59,14 +59,12 @@ final class BankSettings extends JPanel {
         while (true) {
             var pane = new JOptionPane(this, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
                     null, options, options[0]);
-            var dialog = pane.createDialog(parent, "Bankzugang und Konten");
-            dialog.setResizable(true);
-            dialog.setVisible(true);
-            dialog.dispose();
+            Dialogs.show("bank-settings", parent, "Bankzugang und Konten", pane, true);
             int chosen = Arrays.asList(options).indexOf(pane.getValue());
             if (chosen < 0 || chosen == options.length - 1) return null;
             if (label.getText().isBlank() || bank.getText().isBlank() || user.getText().isBlank()) {
-                JOptionPane.showMessageDialog(parent, "Bitte Bezeichnung, Bank und Benutzerkennung ausfüllen.");
+                Dialogs.message("bank-validation", parent, "Bitte Bezeichnung, Bank und Benutzerkennung ausfüllen.",
+                        "Bankzugang", JOptionPane.INFORMATION_MESSAGE);
                 continue;
             }
             var login = new Login(loginId, label.getText().strip(), bank.getText().strip(), user.getText().strip(),
@@ -131,15 +129,15 @@ class AccountSettings extends JPanel {
     }
 
     String askName(String current) {
-        return (String) JOptionPane.showInputDialog(this, "Topfname",
+        return (String) Dialogs.input(current == null ? "pot-create" : "pot-rename", this, "Topfname",
                 current == null ? "Geldtopf anlegen" : "Geldtopf umbenennen",
-                JOptionPane.PLAIN_MESSAGE, null, null, current);
+                JOptionPane.PLAIN_MESSAGE, null, current);
     }
 
     boolean confirmArchive(String name) {
-        return JOptionPane.showConfirmDialog(this, "„" + name
+        return Dialogs.confirm("pot-archive", this, "„" + name
                 + "“ archivieren? Zugehörige Buchungen bleiben sichtbar und sind danach gesperrt.",
-                "Geldtopf archivieren", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION;
+                "Geldtopf archivieren", JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION;
     }
 
     private void updateActions() {

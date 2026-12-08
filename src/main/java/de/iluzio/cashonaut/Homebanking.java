@@ -40,7 +40,7 @@ public final class Homebanking {
         } catch (Exception e) {
             SwingUtilities.invokeLater(() -> {
                 splash.dispose();
-                JOptionPane.showMessageDialog(null, path + "\n" + Refresh.message(e),
+                Dialogs.message("archive-error", null, path + "\n" + Refresh.message(e),
                         "Archiv konnte nicht geöffnet werden", JOptionPane.ERROR_MESSAGE);
             });
         }
@@ -83,6 +83,7 @@ public final class Homebanking {
         status.setText(tabs.getTabCount() == 0 ? "Über „Bankzugänge“ einen Zugang einrichten." : "Archiv: " + path);
         frame.setSize(1100, 650);
         frame.setLocationByPlatform(true);
+        WindowPreferences.track(frame, "main");
         frame.setVisible(true);
     }
 
@@ -127,7 +128,13 @@ public final class Homebanking {
 
     private void importReceipts() {
         if (busy) return;
-        var chooser = new JFileChooser();
+        var chooser = new JFileChooser() {
+            @Override protected JDialog createDialog(Component parent) {
+                var dialog = super.createDialog(parent);
+                WindowPreferences.track(dialog, "receipt-files");
+                return dialog;
+            }
+        };
         chooser.setDialogTitle("Belegbilder auswählen");
         chooser.setMultiSelectionEnabled(true);
         chooser.setAcceptAllFileFilterUsed(false);
@@ -165,8 +172,8 @@ public final class Homebanking {
         Object[] options = new Object[archive.logins().size()+1];
         options[0] = "Neuer Zugang";
         for (int i = 0; i < archive.logins().size(); i++) options[i+1] = archive.logins().get(i);
-        Object option = options.length == 1 ? options[0] : JOptionPane.showInputDialog(frame,
-                "Zugang auswählen oder hinzufügen", "Bankzugänge", JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+        Object option = options.length == 1 ? options[0] : Dialogs.input("bank-logins", frame,
+                "Zugang auswählen oder hinzufügen", "Bankzugänge", JOptionPane.PLAIN_MESSAGE, options, options[0]);
         if (option == null) return;
         Login old = option instanceof Login login ? login : null;
         var settings = new BankSettings(archive, old);
@@ -184,7 +191,7 @@ public final class Homebanking {
                     onEdt(() -> { settings.discovered(decision, offered); return null; });
                 } catch (RuntimeException e) {
                     if (!Refresh.cancelled(e)) onEdt(() -> {
-                        JOptionPane.showMessageDialog(frame, Refresh.message(e), "Konten konnten nicht ermittelt werden",
+                        Dialogs.message("account-discovery-error", frame, Refresh.message(e), "Konten konnten nicht ermittelt werden",
                                 JOptionPane.ERROR_MESSAGE);
                         return null;
                     });
@@ -195,12 +202,12 @@ public final class Homebanking {
 
     private Bank open(Login login, String pin, Function<String,String> tan, Function<Map<String,String>,String> method) {
         return new EasyFinBank(login, pin, tan, method, names -> onEdt(() -> {
-            if (names.isEmpty()) return JOptionPane.showInputDialog(frame,
+            if (names.isEmpty()) return (String) Dialogs.input("tan-medium", frame,
                     "Bitte die bei der Bank hinterlegte Bezeichnung des TAN-Mediums eingeben.\nBei Sparkassen-pushTAN kann das eine Zustellgruppe sein, z. B. „Alle Geräte“.",
-                    "TAN-Medium für " + login.label(), JOptionPane.QUESTION_MESSAGE);
-            return (String) JOptionPane.showInputDialog(frame, "Welches TAN-Medium möchtest du verwenden?",
+                    "TAN-Medium für " + login.label(), JOptionPane.QUESTION_MESSAGE, null, null);
+            return (String) Dialogs.input("tan-medium", frame, "Welches TAN-Medium möchtest du verwenden?",
                     "TAN-Medium für " + login.label(), JOptionPane.QUESTION_MESSAGE,
-                    null, names.toArray(), names.getFirst());
+                    names.toArray(), names.getFirst());
         }));
     }
     private void refresh(Set<UUID> ids) {
@@ -213,7 +220,7 @@ public final class Homebanking {
             archive = result.archive();
             rebuild();
             status.setText(result.completed() + " Konto/Konten aktualisiert.");
-            if (!result.errors().isEmpty()) JOptionPane.showMessageDialog(frame, String.join("\n", result.errors()),
+            if (!result.errors().isEmpty()) Dialogs.message("refresh-notices", frame, String.join("\n", result.errors()),
                     "Abrufhinweise", JOptionPane.WARNING_MESSAGE);
         });
     }
@@ -222,8 +229,8 @@ public final class Homebanking {
     private String tan(String text) { return onEdt(() -> secret(text)); }
     private String secret(String prompt) {
         var input = new JPasswordField(22);
-        int choice = JOptionPane.showConfirmDialog(frame, new Object[]{prompt, input}, "Bankauthentifizierung",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        int choice = Dialogs.confirm("bank-authentication", frame, new Object[]{prompt, input}, "Bankauthentifizierung",
+                JOptionPane.PLAIN_MESSAGE);
         char[] chars = input.getPassword();
         input.setText("");
         try {
@@ -236,8 +243,8 @@ public final class Homebanking {
         return onEdt(() -> {
             var labels = new LinkedHashMap<String,String>();
             methods.forEach((code,label) -> labels.put(code + " – " + label, code));
-            Object choice = JOptionPane.showInputDialog(frame, "TAN-Verfahren auswählen", "Bankauthentifizierung",
-                    JOptionPane.QUESTION_MESSAGE, null, labels.keySet().toArray(), labels.keySet().iterator().next());
+            Object choice = Dialogs.input("tan-method", frame, "TAN-Verfahren auswählen", "Bankauthentifizierung",
+                    JOptionPane.QUESTION_MESSAGE, labels.keySet().toArray(), labels.keySet().iterator().next());
             if (choice == null) throw new CancellationException();
             return labels.get(choice);
         });
@@ -261,7 +268,7 @@ public final class Homebanking {
                 catch (Exception e) {
                     Throwable cause = e instanceof ExecutionException ? e.getCause() : e;
                     status.setText(Refresh.message(cause).lines().findFirst().orElse("Vorgang fehlgeschlagen"));
-                    if (!Refresh.cancelled(cause)) JOptionPane.showMessageDialog(frame, Refresh.message(cause),
+                    if (!Refresh.cancelled(cause)) Dialogs.message("operation-error", frame, Refresh.message(cause),
                             "Vorgang fehlgeschlagen", JOptionPane.ERROR_MESSAGE);
                 } finally { setBusy(false); }
             }
