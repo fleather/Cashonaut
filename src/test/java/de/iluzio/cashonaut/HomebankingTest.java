@@ -127,7 +127,7 @@ class HomebankingTest {
         var store = new WorkbookStore(file);
         store.load();
         var original = initial();
-        var renamed = original.ledgers().getFirst().editSettings("Urlaub", true);
+        var renamed = original.ledgers().getFirst().editSettings("Urlaub", "#2255aa", true);
         store.save(original.replace(renamed));
         var reopened = new WorkbookStore(file).load();
         assertEquals(renamed, reopened.ledgers().getFirst());
@@ -142,6 +142,7 @@ class HomebankingTest {
         assertEquals(2, result.completed());
         assertTrue(result.errors().isEmpty());
         assertEquals("Urlaub", result.archive().ledgers().getFirst().account().label());
+        assertEquals("#2255AA", result.archive().ledgers().getFirst().account().tabColor());
         assertEquals(newBankName, result.archive().ledgers().getLast().account());
     }
 

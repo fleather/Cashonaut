@@ -136,14 +136,15 @@ record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry>
             fields = new HashMap<>(fields);
             fields.put("Währung", currency());
         }
-        return withAccount(new Account(updated.key(), updated.bankName(), updated.iban(), fields, account.customName()), selected);
+        return withAccount(new Account(updated.key(), updated.bankName(), updated.iban(), fields,
+                account.customName(), account.tabColor()), selected);
     }
 
-    Ledger editSettings(String displayName, boolean selected) {
+    Ledger editSettings(String displayName, String tabColor, boolean selected) {
         String name = displayName.strip();
-        Account edited = name.equals(account.label()) ? account :
-                new Account(account.key(), account.bankName(), account.iban(), account.details(), name);
-        return withAccount(edited, selected);
+        if (name.equals(account.label())) name = account.customName();
+        return withAccount(new Account(account.key(), account.bankName(), account.iban(), account.details(),
+                name, tabColor), selected);
     }
 
     private Ledger withAccount(Account updated, boolean selected) {

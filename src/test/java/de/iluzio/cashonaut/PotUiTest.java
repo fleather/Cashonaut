@@ -79,11 +79,13 @@ class PotUiTest extends PotFixture {
             var tab = (AccountSettings) settings.accounts.getComponentAt(0);
             assertEquals(account.bankName(), tab.accountName.getText());
             tab.accountName.setText(" Haushaltskonto ");
+            tab.tabColor.setText("#856a40");
             var decision = new BankSettings.Decision(login, settings.editedDraft(login), true);
             settings.discovered(decision, List.of(added, updated));
 
             var reopened = (AccountSettings) settings.accounts.getComponentAt(0);
             assertEquals("Haushaltskonto", reopened.accountName.getText());
+            assertEquals("#856A40", reopened.tabColor.getText());
             assertEquals("Haushaltskonto  DE1", settings.accounts.getTitleAt(0));
             assertEquals("Mitte", reopened.result().account().details().get("Filiale"));
             assertEquals(pots.id(), reopened.result().id());
@@ -92,6 +94,27 @@ class PotUiTest extends PotFixture {
             reopened.accountName.setText("");
             assertEquals(updated.bankName(), settings.editedDraft(login).ledgers().getFirst().account().label());
             assertEquals(account, original.ledgers().getFirst().account());
+        });
+    }
+
+    @Test void paletteSetsOnlyTheFieldAndInvalidManualInputSelectsTheAffectedAccount() throws Exception {
+        var other = new Account("two", "Zwei", "", Map.of());
+        var draft = Archive.empty().configure(login, List.of(account, other), Set.of("key"));
+        SwingUtilities.invokeAndWait(() -> {
+            var settings = new BankSettings(draft, login);
+            var tab = (AccountSettings) settings.accounts.getComponentAt(1);
+            var palette = new ColorPalette(tab.tabColor);
+            assertEquals(15, palette.getComponentCount());
+            assertTrue(((JMenuItem) palette.getComponent(4)).isSelected());
+            ((JMenuItem) palette.getComponent(9)).doClick();
+            assertEquals("#4CAF50", tab.tabColor.getText());
+            assertEquals(Account.DEFAULT_TAB_COLOR, draft.ledgers().getLast().account().tabColor());
+            assertEquals("#4CAF50", settings.editedDraft(login).ledgers().getLast().account().tabColor());
+            for (String invalid : List.of("", "123456", "#abc", "#12345678", "#12345g")) {
+                tab.tabColor.setText(invalid);
+                assertThrows(IllegalArgumentException.class, () -> settings.editedDraft(login));
+                assertEquals(1, settings.accounts.getSelectedIndex());
+            }
         });
     }
 

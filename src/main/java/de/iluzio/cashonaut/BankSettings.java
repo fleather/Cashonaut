@@ -70,7 +70,11 @@ final class BankSettings extends JPanel {
             var login = new Login(loginId, label.getText().strip(), bank.getText().strip(), user.getText().strip(),
                     customer.getText().isBlank() ? user.getText().strip() : customer.getText().strip(),
                     format.getSelectedIndex() == 0);
-            return new Decision(login, editedDraft(login), options[chosen].equals(discover));
+            try {
+                return new Decision(login, editedDraft(login), options[chosen].equals(discover));
+            } catch (IllegalArgumentException ex) {
+                Dialogs.message("bank-validation", parent, ex.getMessage(), "Bankzugang", JOptionPane.WARNING_MESSAGE);
+            }
         }
     }
 
@@ -78,7 +82,12 @@ final class BankSettings extends JPanel {
         var edited = draft.configure(login, List.of(), Set.of());
         for (int i = 0; i < accounts.getTabCount(); i++) {
             var tab = (AccountSettings) accounts.getComponentAt(i);
-            edited = edited.replace(tab.result());
+            try {
+                edited = edited.replace(tab.result());
+            } catch (IllegalArgumentException ex) {
+                accounts.setSelectedIndex(i);
+                throw ex;
+            }
         }
         return edited;
     }
@@ -97,12 +106,13 @@ final class BankSettings extends JPanel {
 class AccountSettings extends JPanel {
     private Ledger ledger;
     final JTextField accountName = new JTextField();
+    final JTextField tabColor = new JTextField(8);
     final JCheckBox managed = new JCheckBox("Konto aktiv");
     final PotTable pots;
     private final JButton rename = new JButton("Umbenennen …"), archive = new JButton("Archivieren …");
 
     AccountSettings(Ledger ledger) {
-        super(new MigLayout("wrap 3,fill", "[][][grow,left]", "[][][grow,fill][]"));
+        super(new MigLayout("wrap 3,fill", "[][][grow,left]", "[][][][grow,fill][]"));
         this.ledger = ledger;
         var nameLabel = new JLabel("Kontoname");
         nameLabel.setLabelFor(accountName);
@@ -110,6 +120,17 @@ class AccountSettings extends JPanel {
         accountName.setText(ledger.account().label());
         accountName.setToolTipText("Leer lassen, um den Namen der Bank zu verwenden.");
         add(accountName, "span 2,growx");
+        var colorLabel = new JLabel("Reiterfarbe");
+        colorLabel.setLabelFor(tabColor);
+        add(colorLabel);
+        tabColor.setText(ledger.account().tabColor());
+        tabColor.setToolTipText("Farbcode im Format #RRGGBB");
+        add(tabColor);
+        var chooseColor = new JButton("…");
+        chooseColor.setToolTipText("Reiterfarbe auswählen");
+        chooseColor.getAccessibleContext().setAccessibleName("Reiterfarbe auswählen");
+        chooseColor.addActionListener(e -> new ColorPalette(tabColor).show(chooseColor, 0, chooseColor.getHeight()));
+        add(chooseColor);
         managed.setSelected(ledger.managed());
         add(managed, "span");
         pots = new PotTable(ledger, false);
@@ -160,5 +181,5 @@ class AccountSettings extends JPanel {
         pots.showLedger(edited, false);
         updateActions();
     }
-    Ledger result() { return ledger.editSettings(accountName.getText(), managed.isSelected()); }
+    Ledger result() { return ledger.editSettings(accountName.getText(), tabColor.getText(), managed.isSelected()); }
 }

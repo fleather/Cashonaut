@@ -52,6 +52,7 @@ class PotWorkbookTest {
         var store = new WorkbookStore(path);
         Archive legacy = store.load();
         Ledger old = legacy.ledgers().getFirst();
+        assertEquals(Account.DEFAULT_TAB_COLOR, old.account().tabColor());
         assertTrue(old.pots().isEmpty());
         assertNull(old.balance());
         assertTrue(old.assignments().isEmpty());

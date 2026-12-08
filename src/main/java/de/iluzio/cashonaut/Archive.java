@@ -8,11 +8,18 @@ record Login(UUID id, String label, String bank, String user, String customer, b
     @Override public String toString() { return label; }
 }
 
-record Account(String key, String bankName, String iban, Map<String,String> details, String customName) {
+record Account(String key, String bankName, String iban, Map<String,String> details, String customName, String tabColor) {
+    static final String DEFAULT_TAB_COLOR = "#3F51B5";
     Account(String key, String bankName, String iban, Map<String,String> details) {
-        this(key, bankName, iban, details, "");
+        this(key, bankName, iban, details, "", DEFAULT_TAB_COLOR);
     }
-    Account { details = Map.copyOf(details); }
+    Account {
+        details = Map.copyOf(details);
+        tabColor = tabColor.strip();
+        Ledger.check(tabColor.matches("#[0-9a-fA-F]{6}"),
+                "Bitte die Reiterfarbe für „" + (customName.isEmpty() ? bankName : customName) + "“ als #RRGGBB eingeben.");
+        tabColor = tabColor.toUpperCase(Locale.ROOT);
+    }
     String label() { return customName.isEmpty() ? bankName : customName; }
     @Override public String toString() { return label() + "  " + (iban.isBlank() ? key : iban); }
 }

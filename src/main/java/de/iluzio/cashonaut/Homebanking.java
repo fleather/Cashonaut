@@ -16,7 +16,7 @@ public final class Homebanking {
     private final JButton all = new JButton("Alle abrufen");
     private final JButton importReceipts = new JButton("Belege importieren …");
     private final JButton settings = new JButton("Programmeinstellungen …");
-    private final JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
+    private final AccountTabs tabs = new AccountTabs();
     private final JLabel status = new JLabel();
     private final WorkbookStore store;
     private Archive archive;
@@ -105,7 +105,7 @@ public final class Homebanking {
                     return next;
                 }, updated -> accept(updated, "Geldtöpfe gespeichert."));
             }, this::openReceipt);
-            tabs.addTab(ledger.account().label(), panel);
+            tabs.addAccount(ledger.account(), panel);
             if (ledger.id().equals(active)) tabs.setSelectedComponent(panel);
         }
         setBusy(busy);

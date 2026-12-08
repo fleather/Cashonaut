@@ -103,7 +103,7 @@ final class WorkbookStore {
         Account account = ledger.account();
         var history = ledger.history();
         row(sheet, 0, account.key(), account.bankName(), account.iban(), account.details().size(),
-                history.size(), ledger.pots().size(), account.customName().isEmpty() ? null : account.customName());
+                history.size(), ledger.pots().size(), account.customName().isEmpty() ? null : account.customName(), account.tabColor());
         int r = 1;
         for (var field : new TreeMap<>(account.details()).entrySet())
             row(sheet, r++, field.getKey(), field.getValue());
@@ -219,7 +219,8 @@ final class WorkbookStore {
             Row field = sheet.getRow(r++);
             require(metadata.put(s(field,0), s(field,1)) == null);
         }
-        Account account = new Account(s(info,0), s(info,1), s(info,2), metadata, absent(info,6) ? "" : s(info,6));
+        Account account = new Account(s(info,0), s(info,1), s(info,2), metadata, absent(info,6) ? "" : s(info,6),
+                absent(info,7) ? Account.DEFAULT_TAB_COLOR : s(info,7));
         BookedBalance balance = null;
         List<Pot> definitions = new ArrayList<>();
         if (!legacy) {
