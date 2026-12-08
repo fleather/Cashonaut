@@ -70,6 +70,31 @@ class PotUiTest extends PotFixture {
         });
     }
 
+    @Test void accountNameEditedInDialogSurvivesRediscoveryBeforeSaving() throws Exception {
+        var original = new Archive(List.of(login), List.of(pots));
+        var updated = new Account(account.key(), "Giro Plus", account.iban(), Map.of("Filiale", "Mitte"));
+        var added = new Account("two", "Tagesgeld", "DE2", Map.of());
+        SwingUtilities.invokeAndWait(() -> {
+            var settings = new BankSettings(original, login);
+            var tab = (AccountSettings) settings.accounts.getComponentAt(0);
+            assertEquals(account.bankName(), tab.accountName.getText());
+            tab.accountName.setText(" Haushaltskonto ");
+            var decision = new BankSettings.Decision(login, settings.editedDraft(login), true);
+            settings.discovered(decision, List.of(added, updated));
+
+            var reopened = (AccountSettings) settings.accounts.getComponentAt(0);
+            assertEquals("Haushaltskonto", reopened.accountName.getText());
+            assertEquals("Haushaltskonto  DE1", settings.accounts.getTitleAt(0));
+            assertEquals("Mitte", reopened.result().account().details().get("Filiale"));
+            assertEquals(pots.id(), reopened.result().id());
+            assertEquals(pots.pots(), reopened.result().pots());
+            assertEquals(added.bankName(), ((AccountSettings) settings.accounts.getComponentAt(1)).accountName.getText());
+            reopened.accountName.setText("");
+            assertEquals(updated.bankName(), settings.editedDraft(login).ledgers().getFirst().account().label());
+            assertEquals(account, original.ledgers().getFirst().account());
+        });
+    }
+
     @Test void contextMenuAssignsDuplicateNamesByIdAndBusyStateDisablesLocalActions() throws Exception {
         Entry entry = entry("25", "EUR", Status.BOOKED);
         Ledger ready = pots.renamePot(car, "Urlaub").merge(fetch("5", entry));

@@ -131,11 +131,22 @@ record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry>
     }
 
     Ledger configure(Account updated, boolean selected) {
-        if (updated.details().getOrDefault("Währung", "").isBlank() && !currency().isBlank()) {
-            var fields = new HashMap<>(updated.details());
+        var fields = updated.details();
+        if (fields.getOrDefault("Währung", "").isBlank() && !currency().isBlank()) {
+            fields = new HashMap<>(fields);
             fields.put("Währung", currency());
-            updated = new Account(updated.key(), updated.label(), updated.iban(), fields);
         }
+        return withAccount(new Account(updated.key(), updated.bankName(), updated.iban(), fields, account.customName()), selected);
+    }
+
+    Ledger editSettings(String displayName, boolean selected) {
+        String name = displayName.strip();
+        Account edited = name.equals(account.label()) ? account :
+                new Account(account.key(), account.bankName(), account.iban(), account.details(), name);
+        return withAccount(edited, selected);
+    }
+
+    private Ledger withAccount(Account updated, boolean selected) {
         if (updated.equals(account) && selected == managed) return this;
         return new Ledger(id, login, updated, selected, entries, balance, pots, assignments, transfers);
     }

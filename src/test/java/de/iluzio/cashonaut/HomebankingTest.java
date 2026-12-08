@@ -122,6 +122,29 @@ class HomebankingTest {
         assertEquals(3,state.ledgers().size());
     }
 
+    @Test void savedAccountNameSurvivesReopeningAndTurnoverRefresh() throws Exception {
+        var file = dir.resolve("kontonamen.xlsx");
+        var store = new WorkbookStore(file);
+        store.load();
+        var original = initial();
+        var renamed = original.ledgers().getFirst().editSettings("Urlaub", true);
+        store.save(original.replace(renamed));
+        var reopened = new WorkbookStore(file).load();
+        assertEquals(renamed, reopened.ledgers().getFirst());
+        var newBankName = new Account(b.key(), "Tagesgeld", b.iban(), Map.of());
+        Bank bank = new Bank() {
+            public List<Account> accounts() { return List.of(a, newBankName); }
+            public Fetch fetch(Account account) { return new Fetch(List.of(booking(Status.BOOKED, "A", 2)), false); }
+            public void close() {}
+        };
+        var ids = Set.of(renamed.id(), reopened.ledgers().getLast().id());
+        var result = Refresh.run(reopened, ids, (l,p,t,m) -> bank, l -> "", t -> "", m -> "", progress -> {});
+        assertEquals(2, result.completed());
+        assertTrue(result.errors().isEmpty());
+        assertEquals("Urlaub", result.archive().ledgers().getFirst().account().label());
+        assertEquals(newBankName, result.archive().ledgers().getLast().account());
+    }
+
     @Test void separateBankReferencesRemainSeparate() {
         Entry first = booking(Status.BOOKED,"A",2), second = booking(Status.BOOKED,"B",2);
         Ledger ledger = initial().ledgers().getFirst().merge(new Fetch(List.of(first,second),false));

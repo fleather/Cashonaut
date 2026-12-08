@@ -96,13 +96,20 @@ final class BankSettings extends JPanel {
 
 class AccountSettings extends JPanel {
     private Ledger ledger;
+    final JTextField accountName = new JTextField();
     final JCheckBox managed = new JCheckBox("Konto aktiv");
     final PotTable pots;
     private final JButton rename = new JButton("Umbenennen …"), archive = new JButton("Archivieren …");
 
     AccountSettings(Ledger ledger) {
-        super(new MigLayout("wrap 3,fill", "[][][grow,left]", "[][grow,fill][]"));
+        super(new MigLayout("wrap 3,fill", "[][][grow,left]", "[][][grow,fill][]"));
         this.ledger = ledger;
+        var nameLabel = new JLabel("Kontoname");
+        nameLabel.setLabelFor(accountName);
+        add(nameLabel);
+        accountName.setText(ledger.account().label());
+        accountName.setToolTipText("Leer lassen, um den Namen der Bank zu verwenden.");
+        add(accountName, "span 2,growx");
         managed.setSelected(ledger.managed());
         add(managed, "span");
         pots = new PotTable(ledger, false);
@@ -153,5 +160,5 @@ class AccountSettings extends JPanel {
         pots.showLedger(edited, false);
         updateActions();
     }
-    Ledger result() { return ledger.configure(ledger.account(), managed.isSelected()); }
+    Ledger result() { return ledger.editSettings(accountName.getText(), managed.isSelected()); }
 }

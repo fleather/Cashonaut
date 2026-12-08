@@ -8,9 +8,13 @@ record Login(UUID id, String label, String bank, String user, String customer, b
     @Override public String toString() { return label; }
 }
 
-record Account(String key, String label, String iban, Map<String,String> details) {
+record Account(String key, String bankName, String iban, Map<String,String> details, String customName) {
+    Account(String key, String bankName, String iban, Map<String,String> details) {
+        this(key, bankName, iban, details, "");
+    }
     Account { details = Map.copyOf(details); }
-    @Override public String toString() { return label + "  " + (iban.isBlank() ? key : iban); }
+    String label() { return customName.isEmpty() ? bankName : customName; }
+    @Override public String toString() { return label() + "  " + (iban.isBlank() ? key : iban); }
 }
 
 enum Status { BOOKED, PENDING }
