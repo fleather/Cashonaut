@@ -11,7 +11,7 @@ import java.util.function.*;
 import javax.swing.*;
 
 public final class Homebanking {
-    private final JFrame frame = new JFrame("Homebanking");
+    private final JFrame frame = new JFrame("Cashonaut");
     private final JButton configure = new JButton("Bankzugänge …");
     private final JButton all = new JButton("Alle abrufen");
     private final JButton importReceipts = new JButton("Belege importieren …");
@@ -24,7 +24,7 @@ public final class Homebanking {
     private boolean busy;
 
     public static void main(String[] args) {
-        Path path = args.length == 0 ? Path.of(System.getProperty("user.home"), ".homebanking", "Konten.xlsx")
+        Path path = args.length == 0 ? Path.of(System.getProperty("user.home"), ".cashonaut", "Konten.xlsx")
                 : Path.of(args[0]);
         FlatLightLaf.setup();
         WorkbookStore store = new WorkbookStore(path);

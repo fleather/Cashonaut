@@ -79,7 +79,7 @@ final class WorkbookStore {
                 result = read(book);
                 hash = digest().digest(bytes);
             } catch (RuntimeException e) {
-                throw new IOException("Ungültiges Homebanking-Archiv " + path + ": " + e.getMessage(), e);
+                throw new IOException("Ungültiges Cashonaut-Archiv " + path + ": " + e.getMessage(), e);
             }
         }
         revision = hash;
@@ -90,7 +90,7 @@ final class WorkbookStore {
     void save(Archive archive) throws IOException {
         if (!loaded) throw new IOException("Archiv zuerst erfolgreich öffnen.");
         Files.createDirectories(path.getParent());
-        Path temp = Files.createTempFile(path.getParent(), ".homebanking-", ".xlsx");
+        Path temp = Files.createTempFile(path.getParent(), ".cashonaut-", ".xlsx");
         try {
             MessageDigest hash = digest();
             try (XSSFWorkbook book = new XSSFWorkbook();
