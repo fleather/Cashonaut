@@ -9,14 +9,18 @@ import java.util.prefs.*;
 import javax.swing.*;
 import javax.swing.table.TableColumn;
 
-record BookingColumnLayout(List<String> order, Set<String> hidden) {
+record BookingColumnLayout(List<String> order, Set<String> hidden, Map<String,BookingColumnStyle> styles) {
     static final BookingColumnLayout DEFAULT = new BookingColumnLayout(List.of(), Set.of());
     private static final Gson JSON = new Gson();
     private static final int CHUNK_SIZE = 4096;
 
+    BookingColumnLayout(List<String> order, Set<String> hidden) { this(order, hidden, Map.of()); }
+
     BookingColumnLayout {
         order = List.copyOf(order);
         hidden = Set.copyOf(hidden);
+        // Existing preferences contain only order and visibility.
+        styles = styles == null ? Map.of() : Map.copyOf(styles);
     }
 
     List<String> ordered(Collection<String> available) {
@@ -28,8 +32,9 @@ record BookingColumnLayout(List<String> order, Set<String> hidden) {
 
     // Configure the view only. Model indices, renderers and the data used for searching stay intact.
     void apply(JTable table) {
-        if (equals(DEFAULT)) return;
         var model = (EntriesTable) table.getModel();
+        model.setColumnStyles(styles);
+        if (order.isEmpty() && hidden.isEmpty()) return;
         var columns = table.getColumnModel();
         var available = new LinkedHashMap<String,TableColumn>();
         for (var c : Collections.list(columns.getColumns())) {

@@ -4,23 +4,23 @@ import java.awt.*;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import javax.swing.*;
-import javax.swing.table.DefaultTableCellRenderer;
 
-final class BookingAmountRenderer extends DefaultTableCellRenderer {
+final class BookingAmountRenderer extends BookingCellRenderer {
     private final NumberFormat format = NumberFormat.getNumberInstance();
     private final Font amountFont;
 
     private BookingAmountRenderer(JTable table) {
         Font tableFont = table.getFont();
         // Deriving a different family from a Swing composite font can retain its original face.
-        amountFont = new Font(Font.MONOSPACED, tableFont.getStyle() | Font.BOLD, tableFont.getSize())
+        amountFont = new Font(Font.MONOSPACED, Font.BOLD, tableFont.getSize())
                 .deriveFont(tableFont.getSize2D());
         format.setGroupingUsed(true);
         format.setMinimumFractionDigits(2);
         format.setMaximumFractionDigits(2);
         setHorizontalAlignment(SwingConstants.RIGHT);
-        putClientProperty("html.disable", true);
     }
+
+    @Override Font baseFont(JTable table) { return amountFont; }
 
     static void install(JTable table, EntriesTable model) {
         var renderer = new BookingAmountRenderer(table);
@@ -32,8 +32,6 @@ final class BookingAmountRenderer extends DefaultTableCellRenderer {
     @Override public Component getTableCellRendererComponent(JTable table, Object value,
             boolean selected, boolean focus, int row, int column) {
         super.getTableCellRendererComponent(table, value, selected, focus, row, column);
-        setFont(amountFont);
-        setForeground(selected ? table.getSelectionForeground() : table.getForeground());
         if (value == null) return this;
 
         var model = (EntriesTable) table.getModel();
@@ -52,7 +50,7 @@ final class BookingAmountRenderer extends DefaultTableCellRenderer {
             }
         }
         setText(format.format(amount) + unit);
-        setForeground(amount.signum() < 0 ? Color.RED : Color.BLACK);
+        setForeground(amount.signum() < 0 ? Color.RED : model.style(table.convertColumnIndexToModel(column)).foreground());
         return this;
     }
 }

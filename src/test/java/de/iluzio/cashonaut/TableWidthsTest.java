@@ -52,7 +52,7 @@ class TableWidthsTest {
 
             sizeForLayout(view, view.getPreferredSize().width);
             sizeForLayout(receipts, receipts.getPreferredSize().width);
-            sizeForLayout(editorTable, 420);
+            sizeForLayout(editorTable, editorTable.getPreferredSize().width);
             sizeForLayout(sidebar, 275);
             sizeForLayout(settings, 400);
             if (save) {

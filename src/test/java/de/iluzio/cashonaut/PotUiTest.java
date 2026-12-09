@@ -156,6 +156,7 @@ class PotUiTest extends PotFixture {
             var amount = (JLabel) sidebar.prepareRenderer(sidebar.getCellRenderer(0,1), 0,1);
             assertEquals(SwingConstants.RIGHT, amount.getHorizontalAlignment());
             assertEquals("-80,00 EUR", amount.getText());
+            assertTrue(amount.getFont().isBold());
             assertNotEquals(sidebar.getForeground(), amount.getForeground());
             JTable history = panel.history;
             assertEquals(3, history.getRowCount());

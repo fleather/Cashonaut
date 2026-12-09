@@ -80,4 +80,52 @@ class BookingColumnLayoutTest extends PotFixture {
             }
         });
     }
+
+    @Test void independentlyStylesBookingColumnsAndKeepsSelectionAndAmountFormatting() throws Exception {
+        var ledger = empty.merge(fetch("100", booking(Map.of("Saldo", "210.5"))));
+        var catalog = EntriesTable.columnCatalog(new Archive(List.of(login), List.of(ledger)));
+        SwingUtilities.invokeAndWait(() -> {
+            var editor = new BookingColumnEditor(BookingColumnLayout.DEFAULT, catalog);
+            var scroll = (JScrollPane) ((BorderLayout) editor.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+            var settings = (JTable) scroll.getViewport().getView();
+            var ids = List.copyOf(catalog.keySet());
+            int amount = ids.indexOf("core:AMOUNT"), saldo = ids.indexOf("bank:Saldo"), party = ids.indexOf("core:PARTY");
+            assertTrue(settings.editCellAt(amount, 2));
+            ((JComboBox<?>) settings.getEditorComponent()).setSelectedItem(BookingColumnStyle.FontStyle.NORMAL);
+            settings.setValueAt(BookingColumnStyle.FontStyle.ITALIC, saldo, 2);
+            settings.setValueAt(true, saldo, 3);
+            settings.setValueAt(true, saldo, 4);
+            settings.setValueAt(BookingColumnStyle.FontStyle.BOLD, party, 2);
+            settings.setValueAt(true, party, 4);
+            var layout = editor.result();
+            assertTrue(layout.order().isEmpty());
+            assertEquals(layout, new BookingColumnEditor(layout, EntriesTable.columnCatalog(Archive.empty())).result());
+            var history = new LedgerPanel(ledger, () -> {}).history;
+            layout.apply(history);
+            history.moveColumn(history.getColumnModel().getColumnIndex("Saldo"), 0);
+            var balance = rendered(history, "Saldo");
+            assertEquals(Font.ITALIC, balance.getFont().getStyle());
+            assertEquals(Font.MONOSPACED, balance.getFont().getFamily());
+            assertEquals(Color.GRAY, balance.getForeground());
+            assertEquals(BookingColumnStyle.SHADE, balance.getBackground());
+            assertEquals(SwingConstants.RIGHT, balance.getHorizontalAlignment());
+            var value = rendered(history, "Betrag");
+            assertEquals(Font.PLAIN, value.getFont().getStyle());
+            assertEquals(Font.MONOSPACED, value.getFont().getFamily());
+            assertEquals(Color.BLACK, value.getForeground());
+            assertNotEquals(BookingColumnStyle.SHADE, value.getBackground());
+            assertTrue(rendered(history, "Gegenpartei").getFont().isBold());
+            assertEquals(BookingColumnStyle.SHADE, rendered(history, "Gegenpartei").getBackground());
+            assertNotEquals(BookingColumnStyle.SHADE, rendered(history, "Verwendungszweck").getBackground());
+            history.setRowSelectionInterval(0, 0);
+            assertEquals(history.getSelectionBackground(), rendered(history, "Saldo").getBackground());
+            BookingColumnLayout.DEFAULT.apply(history);
+            assertTrue(rendered(history, "Saldo").getFont().isBold());
+        });
+    }
+
+    private static JLabel rendered(JTable table, String name) {
+        int c = table.getColumnModel().getColumnIndex(name);
+        return (JLabel) table.prepareRenderer(table.getCellRenderer(0, c), 0, c);
+    }
 }

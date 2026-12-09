@@ -65,7 +65,12 @@ final class ReceiptImportPanel extends JPanel {
                 return getColumnName(col) + " · " + Objects.toString(getValueAt(row, col), "");
             }
         };
-        configureTable(receipts);
+        configureTable(receipts, new DefaultTableCellRenderer());
+        var total = receipts.getColumn("Gesamtbetrag");
+        total.setCellRenderer(new BoldAmountRenderer());
+        var amountField = new JTextField();
+        amountField.setFont(receipts.getFont().deriveFont(Font.BOLD));
+        total.setCellEditor(new DefaultCellEditor(amountField));
         receipts.putClientProperty("terminateEditOnFocusLost", true);
         receipts.setDefaultEditor(ImportChoice.class, new DefaultCellEditor(new JComboBox<>(ImportChoice.values())));
         int[] widths = {125, 100, 145, 88, 70, 180, 125, 150, 140, 180};
@@ -115,10 +120,9 @@ final class ReceiptImportPanel extends JPanel {
         analyse();
     }
 
-    private static void configureTable(JTable table) {
+    private static void configureTable(JTable table, DefaultTableCellRenderer renderer) {
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        var renderer = new DefaultTableCellRenderer();
         renderer.putClientProperty("html.disable", true);
         table.setDefaultRenderer(Object.class, renderer);
     }
@@ -139,7 +143,7 @@ final class ReceiptImportPanel extends JPanel {
         controls.add(new JLabel("Konto")); controls.add(accounts, "wrap");
         controls.add(new JLabel("Umsätze suchen")); controls.add(query);
         var table = new JTable();
-        configureTable(table);
+        configureTable(table, new BookingCellRenderer());
         var sorter = new TableRowSorter<TableModel>();
         Runnable select = () -> {
             int index = accounts.getSelectedIndex();

@@ -19,6 +19,7 @@ final class EntriesTable extends AbstractTableModel {
             Field.AMOUNT, Field.CURRENCY, Field.PARTY, Field.IBAN, Field.PURPOSE, Field.TEXT, Field.STATUS);
     private final List<Field> fields;
     private final List<String> details;
+    private BookingColumnStyle[] styles;
 
     final List<Movement> rows;
     private final Ledger ledger;
@@ -46,6 +47,14 @@ final class EntriesTable extends AbstractTableModel {
     String columnId(int c) {
         return c < fields.size() ? fields.get(c).id() : bankId(getColumnName(c));
     }
+
+    void setColumnStyles(Map<String,BookingColumnStyle> configured) {
+        styles = new BookingColumnStyle[getColumnCount()];
+        for (int c = 0; c < styles.length; c++)
+            styles[c] = configured.getOrDefault(columnId(c), BookingColumnStyle.DEFAULT);
+    }
+
+    BookingColumnStyle style(int c) { return styles == null ? BookingColumnStyle.DEFAULT : styles[c]; }
 
     boolean isField(int c, Field field) { return c < fields.size() && fields.get(c) == field; }
 

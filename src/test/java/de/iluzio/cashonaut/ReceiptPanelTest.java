@@ -61,7 +61,8 @@ class ReceiptPanelTest extends PotFixture {
             var view = new ReceiptImportPanel(paths, archive, store, accepted::set, () -> closed.set(true),
                     () -> file -> file.source().equals(paths.getFirst())
                             ? ReceiptData.parse("Laden", DATE.toString(), "42,85", "EUR", new ReceiptBounds(100, 200, 400, 600)) : ReceiptData.EMPTY,
-                    new BookingColumnLayout(List.of("core:AMOUNT"), Set.of("core:IBAN")));
+                    new BookingColumnLayout(List.of("core:AMOUNT"), Set.of("core:IBAN"),
+                            Map.of("core:AMOUNT", new BookingColumnStyle(BookingColumnStyle.FontStyle.ITALIC, true, true))));
             view.start();
             return view;
         });
@@ -89,6 +90,13 @@ class ReceiptPanelTest extends PotFixture {
             var amount = (JLabel) history.prepareRenderer(history.getCellRenderer(0, amountColumn), 0, amountColumn);
             assertEquals(SwingConstants.RIGHT, amount.getHorizontalAlignment());
             assertEquals(Color.RED, amount.getForeground());
+            assertEquals(Font.ITALIC, amount.getFont().getStyle());
+            assertEquals(BookingColumnStyle.SHADE, amount.getBackground());
+            int total = table.getColumnModel().getColumnIndex("Gesamtbetrag");
+            assertTrue(table.prepareRenderer(table.getCellRenderer(0, total), 0, total).getFont().isBold());
+            assertTrue(table.editCellAt(0, total));
+            assertTrue(table.getEditorComponent().getFont().isBold());
+            table.getCellEditor().cancelCellEditing();
             var candidates = find(panel, JComboBox.class, c -> c.getItemCount() == 3 && c.getItemAt(1) instanceof ReceiptMatch);
             assertEquals(0, candidates.getSelectedIndex());
             candidates.setSelectedIndex(2);

@@ -161,9 +161,21 @@ class ReceiptRecognitionTest {
     public static class PreferencesProbe {
         public static void main(String[] args) throws Exception {
             String bankField = "bank:" + "Feld / Ä, 📄".repeat(900);
-            var columns = new BookingColumnLayout(List.of("core:AMOUNT", bankField, "core:RECEIPT"), Set.of(bankField));
+            var columns = new BookingColumnLayout(List.of("core:AMOUNT", bankField, "core:RECEIPT"), Set.of(bankField),
+                    Map.of(bankField, new BookingColumnStyle(BookingColumnStyle.FontStyle.ITALIC, true, true)));
             var example = new ProgramSettings("test-only-preference-value", "chosen-model", columns);
-            if (args[0].equals("save")) example.save(ProgramSettings.node());
+            if (args[0].equals("save")) {
+                var prefs = ProgramSettings.node();
+                prefs.put("bookingColumnLayout", "columns-old");
+                var old = prefs.node("columns-old");
+                old.putInt("count", 1);
+                old.putByteArray("0", """
+                        {"order":["core:AMOUNT"],"hidden":["core:IBAN"]}
+                        """.getBytes(StandardCharsets.UTF_8));
+                assertEquals(new BookingColumnLayout(List.of("core:AMOUNT"), Set.of("core:IBAN")),
+                        BookingColumnLayout.load(prefs));
+                example.save(prefs);
+            }
             var loaded = ProgramSettings.load(ProgramSettings.node());
             if (!example.equals(loaded) || loaded.toString().contains(example.key())) throw new AssertionError();
         }

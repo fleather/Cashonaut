@@ -8,7 +8,6 @@ import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.*;
-import javax.swing.table.*;
 import net.miginfocom.swing.MigLayout;
 
 final class LedgerPanel extends JPanel {
@@ -76,7 +75,7 @@ final class LedgerPanel extends JPanel {
         add(top, BorderLayout.NORTH);
 
         history = new JTable(model);
-        var cell = new DefaultTableCellRenderer() {
+        var cell = new BookingCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable table, Object value,
                     boolean selected, boolean focus, int row, int col) {
                 super.getTableCellRendererComponent(table, value, selected, focus, row, col);
@@ -89,12 +88,11 @@ final class LedgerPanel extends JPanel {
                 if (receipt) setText("");
                 setHorizontalAlignment(receipt ? SwingConstants.CENTER : SwingConstants.LEADING);
                 setToolTipText(receipt ? "Beleg öffnen: " + ((Entry) movement).receipt() : null);
-                if (!selected) setForeground(movement instanceof Entry entry
-                        && entry.status() == Status.PENDING ? Color.GRAY : table.getForeground());
+                if (!selected && movement instanceof Entry entry && entry.status() == Status.PENDING)
+                    setForeground(Color.GRAY);
                 return this;
             }
         };
-        cell.putClientProperty("html.disable", true);
         history.setDefaultRenderer(Object.class, cell);
         BookingAmountRenderer.install(history, model);
         history.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);

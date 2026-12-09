@@ -50,7 +50,7 @@ final class PotTable extends JTable {
         setAutoCreateRowSorter(false);
         getTableHeader().setReorderingAllowed(false);
         setPreferredScrollableViewportSize(new Dimension(275, 160));
-        setDefaultRenderer(BigDecimal.class, new DefaultTableCellRenderer() {
+        setDefaultRenderer(BigDecimal.class, new BoldAmountRenderer() {
             @Override public Component getTableCellRendererComponent(JTable table, Object value,
                     boolean selected, boolean focus, int row, int column) {
                 BigDecimal amount = (BigDecimal) value;
