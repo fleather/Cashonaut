@@ -20,6 +20,7 @@ public final class Homebanking {
     private final JLabel status = new JLabel();
     private final WorkbookStore store;
     private Archive archive;
+    private BookingColumnLayout columnLayout = BookingColumnLayout.load(ProgramSettings.node());
     private boolean busy;
 
     public static void main(String[] args) {
@@ -105,6 +106,7 @@ public final class Homebanking {
                     return next;
                 }, updated -> accept(updated, "Geldtöpfe gespeichert."));
             }, this::openReceipt);
+            columnLayout.apply(panel.history);
             tabs.addAccount(ledger.account(), panel);
             if (ledger.id().equals(active)) tabs.setSelectedComponent(panel);
         }
@@ -144,7 +146,8 @@ public final class Homebanking {
         if (paths.isEmpty()) return;
         setBusy(true);
         try {
-            ReceiptImportPanel.showDialog(frame, paths, archive, store, updated -> accept(updated, "Belegimport beendet."));
+            ReceiptImportPanel.showDialog(frame, paths, archive, store, columnLayout,
+                    updated -> accept(updated, "Belegimport beendet."));
         } finally { setBusy(false); }
     }
 
@@ -152,10 +155,17 @@ public final class Homebanking {
         run("Programmeinstellungen öffnen …", () -> {
             var prefs = ProgramSettings.node();
             var current = ProgramSettings.load(prefs);
-            var edited = onEdt(() -> current.edit(frame));
+            var catalog = EntriesTable.columnCatalog(archive);
+            var edited = onEdt(() -> current.edit(frame, catalog));
             if (edited != null) edited.save(prefs);
-            return edited != null;
-        }, changed -> status.setText(changed ? "Programmeinstellungen gespeichert." : "Bereit."));
+            return edited;
+        }, edited -> {
+            if (edited != null && !columnLayout.equals(edited.columns())) {
+                columnLayout = edited.columns();
+                rebuild();
+            }
+            status.setText(edited != null ? "Programmeinstellungen gespeichert." : "Bereit.");
+        });
     }
 
     private void openReceipt(String filename) {

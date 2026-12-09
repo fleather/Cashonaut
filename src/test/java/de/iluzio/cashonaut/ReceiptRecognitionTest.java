@@ -160,7 +160,9 @@ class ReceiptRecognitionTest {
 
     public static class PreferencesProbe {
         public static void main(String[] args) throws Exception {
-            var example = new ProgramSettings("test-only-preference-value", "chosen-model");
+            String bankField = "bank:" + "Feld / Ä, 📄".repeat(900);
+            var columns = new BookingColumnLayout(List.of("core:AMOUNT", bankField, "core:RECEIPT"), Set.of(bankField));
+            var example = new ProgramSettings("test-only-preference-value", "chosen-model", columns);
             if (args[0].equals("save")) example.save(ProgramSettings.node());
             var loaded = ProgramSettings.load(ProgramSettings.node());
             if (!example.equals(loaded) || loaded.toString().contains(example.key())) throw new AssertionError();

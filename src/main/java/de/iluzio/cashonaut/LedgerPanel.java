@@ -81,8 +81,9 @@ final class LedgerPanel extends JPanel {
                     boolean selected, boolean focus, int row, int col) {
                 super.getTableCellRendererComponent(table, value, selected, focus, row, col);
                 Movement movement = rows.get(table.convertRowIndexToModel(row));
-                boolean internal = movement instanceof Transfer && "Vorgang".equals(table.getColumnName(col));
-                boolean receipt = table.convertColumnIndexToModel(col) == EntriesTable.RECEIPT_COLUMN
+                int modelColumn = table.convertColumnIndexToModel(col);
+                boolean internal = movement instanceof Transfer && model.isField(modelColumn, EntriesTable.Field.TYPE);
+                boolean receipt = model.isField(modelColumn, EntriesTable.Field.RECEIPT)
                         && movement instanceof Entry e && !e.receipt().isEmpty();
                 setIcon(receipt ? RECEIPT_ICON : internal ? TRANSFER_ICON : null);
                 if (receipt) setText("");
@@ -109,7 +110,7 @@ final class LedgerPanel extends JPanel {
             @Override public void mouseClicked(MouseEvent e) {
                 if (!history.isEnabled() || openReceipt == null || !SwingUtilities.isLeftMouseButton(e) || e.getClickCount() != 1) return;
                 int row = history.rowAtPoint(e.getPoint()), col = history.columnAtPoint(e.getPoint());
-                if (row >= 0 && col >= 0 && history.convertColumnIndexToModel(col) == EntriesTable.RECEIPT_COLUMN
+                if (row >= 0 && col >= 0 && model.isField(history.convertColumnIndexToModel(col), EntriesTable.Field.RECEIPT)
                         && rows.get(row) instanceof Entry entry && !entry.receipt().isEmpty()) openReceipt.accept(entry.receipt());
             }
             @Override public void mousePressed(MouseEvent e) { showMenu(e); }

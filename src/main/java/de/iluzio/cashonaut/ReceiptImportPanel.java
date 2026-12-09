@@ -32,9 +32,10 @@ final class ReceiptImportPanel extends JPanel {
     private final JSplitPane split, lower;
     private boolean updatingCandidates, committing, dismissed;
 
-    static void showDialog(JFrame owner, List<Path> paths, Archive archive, WorkbookStore store, Consumer<Archive> saved) {
+    static void showDialog(JFrame owner, List<Path> paths, Archive archive, WorkbookStore store,
+                           BookingColumnLayout columns, Consumer<Archive> saved) {
         var dialog = new JDialog(owner, "Belege importieren", true);
-        var panel = new ReceiptImportPanel(paths, archive, store, saved, dialog::dispose, OpenAIReceipts::configured);
+        var panel = new ReceiptImportPanel(paths, archive, store, saved, dialog::dispose, OpenAIReceipts::configured, columns);
         dialog.setContentPane(panel);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         dialog.addWindowListener(new WindowAdapter() {
@@ -49,7 +50,7 @@ final class ReceiptImportPanel extends JPanel {
     }
 
     ReceiptImportPanel(List<Path> paths, Archive archive, WorkbookStore store, Consumer<Archive> saved,
-                       Runnable closeDialog, Supplier<ReceiptRecognizer> recognizer) {
+                       Runnable closeDialog, Supplier<ReceiptRecognizer> recognizer, BookingColumnLayout columns) {
         super(new BorderLayout());
         this.closeDialog = closeDialog;
         this.recognizer = recognizer;
@@ -79,7 +80,7 @@ final class ReceiptImportPanel extends JPanel {
         matchBar.add(search);
         top.add(matchBar, BorderLayout.SOUTH);
 
-        lower = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(preview), history(archive));
+        lower = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(preview), history(archive, columns));
         lower.setResizeWeight(.40);
         split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, top, lower);
         split.setResizeWeight(.43);
@@ -127,7 +128,7 @@ final class ReceiptImportPanel extends JPanel {
         combo.setRenderer(renderer);
     }
 
-    private JPanel history(Archive archive) {
+    private JPanel history(Archive archive, BookingColumnLayout columns) {
         var panel = new JPanel(new BorderLayout());
         var ledgers = archive.ledgers().stream().filter(Ledger::managed).toList();
         var accounts = new JComboBox<>(ledgers.stream().map(Ledger::account).toArray(Account[]::new));
@@ -150,6 +151,7 @@ final class ReceiptImportPanel extends JPanel {
             table.setRowSorter(sorter);
             for (int c = 0; c < entries.getColumnCount(); c++)
                 table.getColumnModel().getColumn(c).setPreferredWidth("Verwendungszweck".equals(entries.getColumnName(c)) ? 250 : 115);
+            columns.apply(table);
         };
         accounts.addActionListener(e -> select.run());
         select.run();

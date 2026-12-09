@@ -60,7 +60,8 @@ class ReceiptPanelTest extends PotFixture {
         var panel = edt(() -> {
             var view = new ReceiptImportPanel(paths, archive, store, accepted::set, () -> closed.set(true),
                     () -> file -> file.source().equals(paths.getFirst())
-                            ? ReceiptData.parse("Laden", DATE.toString(), "42,85", "EUR", new ReceiptBounds(100, 200, 400, 600)) : ReceiptData.EMPTY);
+                            ? ReceiptData.parse("Laden", DATE.toString(), "42,85", "EUR", new ReceiptBounds(100, 200, 400, 600)) : ReceiptData.EMPTY,
+                    new BookingColumnLayout(List.of("core:AMOUNT"), Set.of("core:IBAN")));
             view.start();
             return view;
         });
@@ -74,8 +75,11 @@ class ReceiptPanelTest extends PotFixture {
             button(panel, "Erneut zuordnen").doClick();
             assertEquals(3, table.getRowCount());
             assertFalse(history.isCellEditable(0,0));
+            assertEquals("Betrag", history.getColumnName(0));
             var accounts = find(panel, JComboBox.class, c -> c.getSelectedItem() instanceof Account);
             accounts.setSelectedIndex(1);
+            assertEquals("Betrag", history.getColumnName(0));
+            assertThrows(IllegalArgumentException.class, () -> history.getColumn("Gegen-IBAN"));
             var query = find(panel, JTextField.class, f -> f.isEditable());
             query.setText("keine solche Buchung");
             assertEquals(0, history.getRowCount());
@@ -130,7 +134,7 @@ class ReceiptPanelTest extends PotFixture {
                         try { new CountDownLatch(1).await(10, TimeUnit.SECONDS); }
                         catch (InterruptedException ex) { interrupted.countDown(); throw ex; }
                         return ReceiptData.EMPTY;
-                    });
+                    }, BookingColumnLayout.DEFAULT);
             view.start();
             return view;
         });
