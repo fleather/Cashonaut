@@ -1,5 +1,6 @@
 package de.iluzio.cashonaut;
 
+import java.io.IOException;
 import java.util.*;
 import java.util.function.*;
 import java.util.concurrent.CancellationException;
@@ -10,6 +11,15 @@ import org.kapott.hbci.status.HBCIStatus;
 
 final class Refresh {
     record Result(Archive archive, int completed, List<String> errors) {}
+
+    static Result runAndSave(WorkbookStore store, Archive start, Set<UUID> selected, Bank.Factory factory,
+                             Function<Login,String> pin, Function<String,String> tan,
+                             Function<Map<String,String>,String> method, Consumer<String> progress) throws IOException {
+        store.backupBeforeRefresh();
+        Result result = run(start, selected, factory, pin, tan, method, progress);
+        if (result.completed() > 0) store.save(result.archive());
+        return result;
+    }
 
     static Result run(Archive start, Set<UUID> selected, Bank.Factory factory, Function<Login,String> pin,
                       Function<String,String> tan, Function<Map<String,String>,String> method,

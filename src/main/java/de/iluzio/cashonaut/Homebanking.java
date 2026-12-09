@@ -211,12 +211,9 @@ public final class Homebanking {
         }));
     }
     private void refresh(Set<UUID> ids) {
-        run("Abruf wird vorbereitet …", () -> {
-            var result = Refresh.run(archive, ids, this::open, this::pin, this::tan, this::method,
-                    text -> SwingUtilities.invokeLater(() -> status.setText(text)));
-            if (result.completed() > 0) store.save(result.archive());
-            return result;
-        }, result -> {
+        run("Archiv wird vor dem Abruf gesichert …", () ->
+                Refresh.runAndSave(store, archive, ids, this::open, this::pin, this::tan, this::method,
+                        text -> SwingUtilities.invokeLater(() -> status.setText(text))), result -> {
             archive = result.archive();
             rebuild();
             status.setText(result.completed() + " Konto/Konten aktualisiert.");

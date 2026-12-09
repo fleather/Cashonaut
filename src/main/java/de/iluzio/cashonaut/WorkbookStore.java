@@ -2,17 +2,21 @@ package de.iluzio.cashonaut;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.security.*;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 final class WorkbookStore {
+    private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd_HH-mm-ss-SSS");
     private static final String META = "Konfiguration";
     private static final String LEGACY = "Homebanking V1";
     private static final String POTS = "Homebanking V2", FORMAT = "Homebanking V3";
@@ -30,6 +34,40 @@ final class WorkbookStore {
     WorkbookStore(Path path) { this.path = path.toAbsolutePath().normalize(); }
 
     Path receiptDirectory() { return path.resolveSibling("belege"); }
+
+    private FileChannel openLockChannel() throws IOException {
+        return FileChannel.open(path.resolveSibling("." + path.getFileName() + ".lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+    }
+
+    void backupBeforeRefresh() throws IOException {
+        Path directory = path.resolveSibling("backups");
+        try (var channel = openLockChannel(); var lock = channel.lock()) {
+            Files.createDirectories(directory);
+            Path temp = Files.createTempFile(directory, ".cashonaut-", ".part");
+            try {
+                try (var output = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+                    Files.copy(path, Channels.newOutputStream(output));
+                    output.force(true);
+                }
+                if (Files.mismatch(path, temp) != -1)
+                    throw new IOException("Die Kopie weicht von der aktuellen Archivdatei ab.");
+                String timestamp = LocalDateTime.now().format(BACKUP_TIME);
+                for (int copy = 1; ; copy++) {
+                    String prefix = copy == 1 ? timestamp : timestamp + "-" + copy;
+                    try {
+                        Files.move(temp, directory.resolve(prefix + "_" + path.getFileName()));
+                        break;
+                    } catch (FileAlreadyExistsException e) {
+                        // Keep both snapshots when two refreshes share a timestamp.
+                    }
+                }
+            } finally { Files.deleteIfExists(temp); }
+        } catch (IOException e) {
+            throw new IOException("Abruf abgebrochen: Das Archiv " + path + " konnte nicht in "
+                    + directory + " gesichert werden. " + e.getMessage(), e);
+        }
+    }
 
     Archive load() throws IOException {
         loaded = false;
@@ -65,8 +103,7 @@ final class WorkbookStore {
                 if (!archive.equals(read(check))) throw new IOException("Kontrolldaten weichen vom Archiv ab.");
             }
             // A stable lock file also serializes two processes during first creation.
-            try (var channel = FileChannel.open(path.resolveSibling("." + path.getFileName() + ".lock"),
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = channel.lock()) {
+            try (var channel = openLockChannel(); var lock = channel.lock()) {
                 byte[] current = Files.notExists(path) ? null : digest().digest(Files.readAllBytes(path));
                 if (!Arrays.equals(revision, current))
                     throw new IOException("Archiv wurde extern geändert. Bitte die Anwendung neu starten.");

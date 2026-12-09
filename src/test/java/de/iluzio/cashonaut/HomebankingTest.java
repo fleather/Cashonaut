@@ -195,6 +195,82 @@ class HomebankingTest {
         assertThrows(IOException.class,() -> second.save(Archive.empty()));
         assertArrayEquals(before,Files.readAllBytes(file));
     }
+
+    @Test void singleAndCombinedRefreshBackUpTheWholeWorkbookBeforePin() throws Exception {
+        Path file = dir.resolve("Mein Archiv.xlsx");
+        var store = new WorkbookStore(file);
+        store.load();
+        Archive state = initial();
+        store.save(state);
+        Set<UUID> all = Set.of(state.ledgers().getFirst().id(), state.ledgers().getLast().id());
+        Set<UUID> single = Set.of(state.ledgers().getLast().id());
+        Map<Path, byte[]> backups = new HashMap<>();
+        Bank bank = new Bank() {
+            public List<Account> accounts() { return List.of(a, b); }
+            public Fetch fetch(Account account) {
+                return new Fetch(List.of(booking(Status.BOOKED, UUID.randomUUID().toString(), 2)), false);
+            }
+            public void close() {}
+        };
+        for (var selection : List.of(all, single)) {
+            byte[] before = Files.readAllBytes(file);
+            var result = Refresh.runAndSave(store, state, selection, (l,p,t,m) -> bank, l -> {
+                assertDoesNotThrow(() -> {
+                    try (var files = Files.list(dir.resolve("backups"))) {
+                        var created = files.filter(path -> !backups.containsKey(path)).toList();
+                        assertEquals(1, created.size());
+                        Path backup = created.getFirst();
+                        assertTrue(backup.getFileName().toString().matches(
+                                "\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}(-\\d+)?_Mein Archiv\\.xlsx"));
+                        assertArrayEquals(before, Files.readAllBytes(backup));
+                        backups.put(backup, before);
+                    }
+                    assertArrayEquals(before, Files.readAllBytes(file));
+                });
+                return "Test";
+            }, t -> "", m -> "", progress -> {});
+            assertEquals(selection.size(), result.completed());
+            state = result.archive();
+            assertEquals(state, new WorkbookStore(file).load());
+        }
+        assertEquals(2, backups.size());
+        for (var backup : backups.entrySet())
+            assertArrayEquals(backup.getValue(), Files.readAllBytes(backup.getKey()));
+    }
+
+    @Test void backupFailureStopsRefreshBeforePinOrBankAccess() throws Exception {
+        Path file = dir.resolve("bank.xlsx");
+        var store = new WorkbookStore(file);
+        store.load();
+        Archive state = initial();
+        store.save(state);
+        byte[] before = Files.readAllBytes(file);
+        Files.createFile(dir.resolve("backups"));
+        var ids = Set.of(state.ledgers().getFirst().id());
+        assertThrows(IOException.class, () -> Refresh.runAndSave(store, state, ids,
+                (l,p,t,m) -> fail("Bankverbindung vor Sicherung"), l -> fail("PIN vor Sicherung"),
+                t -> "", m -> "", progress -> {}));
+        assertArrayEquals(before, Files.readAllBytes(file));
+    }
+
+    @Test void backupCopiesCurrentDiskBytesEvenAfterExternalChanges() throws Exception {
+        Path file = dir.resolve("bank.xlsx");
+        var store = new WorkbookStore(file);
+        store.load();
+        store.save(initial());
+        var other = new WorkbookStore(file);
+        other.load();
+        other.save(Archive.empty());
+        byte[] current = Files.readAllBytes(file);
+        store.backupBeforeRefresh();
+        try (var files = Files.list(dir.resolve("backups"))) {
+            var copies = files.toList();
+            assertEquals(1, copies.size());
+            assertArrayEquals(current, Files.readAllBytes(copies.getFirst()));
+        }
+        assertThrows(IOException.class, () -> store.save(initial()));
+        assertArrayEquals(current, Files.readAllBytes(file));
+    }
     @Test void corruptFileCannotBeOverwritten() throws Exception {
         Path file = dir.resolve("bank.xlsx");
         Files.writeString(file,"defekt");
