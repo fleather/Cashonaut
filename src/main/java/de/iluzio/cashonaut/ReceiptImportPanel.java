@@ -145,6 +145,7 @@ final class ReceiptImportPanel extends JPanel {
             Ledger ledger = ledgers.get(index);
             var entries = new EntriesTable(ledger, new PotNames(ledger));
             table.setModel(entries);
+            BookingAmountRenderer.install(table, entries);
             sorter.setModel(entries);
             table.setRowSorter(sorter);
             for (int c = 0; c < entries.getColumnCount(); c++)

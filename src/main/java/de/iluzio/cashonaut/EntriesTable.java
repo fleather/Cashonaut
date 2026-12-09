@@ -30,6 +30,13 @@ final class EntriesTable extends AbstractTableModel {
     public int getRowCount() { return rows.size(); }
     public int getColumnCount() { return columns.size(); }
     public String getColumnName(int c) { return columns.get(c); }
+    boolean isAmountColumn(int c) {
+        String name = columns.get(c);
+        return switch (name) {
+            case "Betrag", "Topfbetrag", "Saldo", "Originalbetrag", "Gebühr", "Gegenkonto Limit" -> true;
+            default -> c >= extraStart && columns.contains(name + " Währung");
+        };
+    }
     public Object getValueAt(int r, int c) {
         Movement movement = rows.get(r);
         String key = columns.get(c);

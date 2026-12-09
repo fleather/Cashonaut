@@ -81,6 +81,10 @@ class ReceiptPanelTest extends PotFixture {
             assertEquals(0, history.getRowCount());
             query.setText("händler");
             assertEquals(1, history.getRowCount());
+            int amountColumn = history.getColumnModel().getColumnIndex("Betrag");
+            var amount = (JLabel) history.prepareRenderer(history.getCellRenderer(0, amountColumn), 0, amountColumn);
+            assertEquals(SwingConstants.RIGHT, amount.getHorizontalAlignment());
+            assertEquals(Color.RED, amount.getForeground());
             var candidates = find(panel, JComboBox.class, c -> c.getItemCount() == 3 && c.getItemAt(1) instanceof ReceiptMatch);
             assertEquals(0, candidates.getSelectedIndex());
             candidates.setSelectedIndex(2);

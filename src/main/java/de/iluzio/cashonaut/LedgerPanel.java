@@ -75,26 +75,27 @@ final class LedgerPanel extends JPanel {
         top.add(fetch);
         add(top, BorderLayout.NORTH);
 
-        history = new JTable(model) {
-            @Override public Component prepareRenderer(TableCellRenderer renderer, int row, int col) {
-                Component c = super.prepareRenderer(renderer, row, col);
-                if (c instanceof JLabel label) {
-                    boolean internal = rows.get(row) instanceof Transfer && "Vorgang".equals(getColumnName(col));
-                    boolean receipt = convertColumnIndexToModel(col) == EntriesTable.RECEIPT_COLUMN
-                            && rows.get(row) instanceof Entry e && !e.receipt().isEmpty();
-                    label.setIcon(receipt ? RECEIPT_ICON : internal ? TRANSFER_ICON : null);
-                    if (receipt) label.setText("");
-                    label.setHorizontalAlignment(receipt ? SwingConstants.CENTER : SwingConstants.LEADING);
-                    label.setToolTipText(receipt ? "Beleg öffnen: " + ((Entry) rows.get(row)).receipt() : null);
-                }
-                if (!isRowSelected(row)) c.setForeground(rows.get(row) instanceof Entry entry
-                        && entry.status() == Status.PENDING ? Color.GRAY : getForeground());
-                return c;
+        history = new JTable(model);
+        var cell = new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable table, Object value,
+                    boolean selected, boolean focus, int row, int col) {
+                super.getTableCellRendererComponent(table, value, selected, focus, row, col);
+                Movement movement = rows.get(table.convertRowIndexToModel(row));
+                boolean internal = movement instanceof Transfer && "Vorgang".equals(table.getColumnName(col));
+                boolean receipt = table.convertColumnIndexToModel(col) == EntriesTable.RECEIPT_COLUMN
+                        && movement instanceof Entry e && !e.receipt().isEmpty();
+                setIcon(receipt ? RECEIPT_ICON : internal ? TRANSFER_ICON : null);
+                if (receipt) setText("");
+                setHorizontalAlignment(receipt ? SwingConstants.CENTER : SwingConstants.LEADING);
+                setToolTipText(receipt ? "Beleg öffnen: " + ((Entry) movement).receipt() : null);
+                if (!selected) setForeground(movement instanceof Entry entry
+                        && entry.status() == Status.PENDING ? Color.GRAY : table.getForeground());
+                return this;
             }
         };
-        var cell = new DefaultTableCellRenderer();
         cell.putClientProperty("html.disable", true);
         history.setDefaultRenderer(Object.class, cell);
+        BookingAmountRenderer.install(history, model);
         history.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         history.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         for (int i = 0; i < history.getColumnCount(); i++)
