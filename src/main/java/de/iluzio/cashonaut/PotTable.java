@@ -83,6 +83,7 @@ final class PotTable extends JTable {
                 return c == 0 ? choice.label() : balances.get(choice.id());
             }
         });
+        (includeFree ? TableWidths.POT_SIDEBAR : TableWidths.POT_SETTINGS).track(this);
     }
 
     UUID selectedId() { return getSelectedRow() < 0 ? null : rows.get(getSelectedRow()).id(); }

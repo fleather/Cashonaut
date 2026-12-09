@@ -42,6 +42,7 @@ final class BookingColumnEditor extends JPanel {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setReorderingAllowed(false);
         table.getColumnModel().getColumn(0).setMaxWidth(75);
+        TableWidths.COLUMN_EDITOR.track(table);
         var text = new DefaultTableCellRenderer();
         text.putClientProperty("html.disable", true);
         table.setDefaultRenderer(String.class, text);

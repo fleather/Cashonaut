@@ -106,6 +106,7 @@ final class LedgerPanel extends JPanel {
                 case "Topf" -> 230;
                 default -> 140;
             });
+        TableWidths.BOOKINGS.track(history);
         history.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 if (!history.isEnabled() || openReceipt == null || !SwingUtilities.isLeftMouseButton(e) || e.getClickCount() != 1) return;

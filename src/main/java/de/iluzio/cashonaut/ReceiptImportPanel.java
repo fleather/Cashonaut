@@ -70,6 +70,7 @@ final class ReceiptImportPanel extends JPanel {
         receipts.setDefaultEditor(ImportChoice.class, new DefaultCellEditor(new JComboBox<>(ImportChoice.values())));
         int[] widths = {125, 100, 145, 88, 70, 180, 125, 150, 140, 180};
         for (int i = 0; i < widths.length; i++) receipts.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+        TableWidths.RECEIPTS.track(receipts);
         var top = new JPanel(new BorderLayout(0, 4));
         top.add(new JScrollPane(receipts));
         var matchBar = new JPanel(new MigLayout("fillx", "[][grow,fill][]"));
@@ -152,6 +153,7 @@ final class ReceiptImportPanel extends JPanel {
             for (int c = 0; c < entries.getColumnCount(); c++)
                 table.getColumnModel().getColumn(c).setPreferredWidth("Verwendungszweck".equals(entries.getColumnName(c)) ? 250 : 115);
             columns.apply(table);
+            TableWidths.BOOKINGS.track(table);
         };
         accounts.addActionListener(e -> select.run());
         select.run();
