@@ -15,14 +15,14 @@ final class TanMediaCallback implements HBCICallback {
     private final HBCICallback delegate;
     private final Function<List<String>,String> select;
 
-    private final Consumer<GVRKUms> bookedStatements;
+    private final Consumer<GVRKUms> statements;
 
     TanMediaCallback(HBCICallback delegate, Function<List<String>,String> select) {
         this(delegate, select, result -> {});
     }
 
-    TanMediaCallback(HBCICallback delegate, Function<List<String>,String> select, Consumer<GVRKUms> bookedStatements) {
-        this.bookedStatements = bookedStatements;
+    TanMediaCallback(HBCICallback delegate, Function<List<String>,String> select, Consumer<GVRKUms> statements) {
+        this.statements = statements;
         this.delegate = delegate;
         this.select = select;
     }
@@ -53,7 +53,7 @@ final class TanMediaCallback implements HBCICallback {
     }
     private void captureStatement(Object value) {
         if (value instanceof HBCIJob<?> job && job.getJobResult() instanceof GVRKUms turnovers)
-            bookedStatements.accept(turnovers);
+            statements.accept(turnovers);
     }
 
     @Override public boolean useThreadedCallback(HBCIPassport passport, int reason, String message, int type,

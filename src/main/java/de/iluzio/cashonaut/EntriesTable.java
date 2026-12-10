@@ -28,7 +28,7 @@ final class EntriesTable extends AbstractTableModel {
     EntriesTable(Ledger ledger, PotNames names) {
         this.ledger = ledger;
         this.names = names;
-        rows = ledger.history();
+        rows = BookingOrder.display(ledger);
         boolean withPots = names.active().size() > 1 || !ledger.transfers().isEmpty() || !ledger.assignments().isEmpty();
         fields = withPots ? WITH_POTS : WITHOUT_POTS;
         details = ledger.entries().stream().flatMap(e -> e.details().keySet().stream()).distinct().sorted().toList();

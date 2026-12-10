@@ -36,6 +36,8 @@ final class BookingAmountRenderer extends BookingCellRenderer {
 
         var model = (EntriesTable) table.getModel();
         Movement movement = model.rows.get(table.convertRowIndexToModel(row));
+        boolean pending = movement instanceof Entry entry && entry.status() == Status.PENDING;
+        if (pending) setForeground(Color.GRAY);
         BigDecimal amount;
         String unit = "";
         if (movement instanceof Transfer transfer) {
@@ -50,7 +52,8 @@ final class BookingAmountRenderer extends BookingCellRenderer {
             }
         }
         setText(format.format(amount) + unit);
-        setForeground(amount.signum() < 0 ? Color.RED : model.style(table.convertColumnIndexToModel(column)).foreground());
+        if (!pending)
+            setForeground(amount.signum() < 0 ? Color.RED : model.style(table.convertColumnIndexToModel(column)).foreground());
         return this;
     }
 }

@@ -144,7 +144,7 @@ final class ReceiptImportPanel extends JPanel {
         controls.add(new JLabel("Umsätze suchen")); controls.add(query);
         var table = new JTable();
         configureTable(table, new BookingCellRenderer());
-        var sorter = new TableRowSorter<TableModel>();
+        var sorter = new BookingRowSorter();
         Runnable select = () -> {
             int index = accounts.getSelectedIndex();
             if (index < 0) return;

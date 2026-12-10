@@ -107,11 +107,11 @@ class ReceiptsTest extends PotFixture {
             List<String> opened = new ArrayList<>();
             var table = new LedgerPanel(linked, () -> {}, null, opened::add).history;
             int column = table.getColumn("Beleg").getModelIndex();
-            assertNotNull(table.getValueAt(0, column));
-            assertNotNull(((JLabel) table.prepareRenderer(table.getCellRenderer(0,column), 0,column)).getIcon());
-            assertNull(table.getValueAt(1, column));
+            assertNull(table.getValueAt(0, column));
+            assertNotNull(((JLabel) table.prepareRenderer(table.getCellRenderer(1,column), 1,column)).getIcon());
+            assertNotNull(table.getValueAt(1, column));
             assertNull(table.getValueAt(2, column));
-            for (var point : List.of(new int[]{0, column}, new int[]{0, 0}, new int[]{1, column}, new int[]{2, column})) {
+            for (var point : List.of(new int[]{0, column}, new int[]{1, 0}, new int[]{1, column}, new int[]{2, column})) {
                 Rectangle cell = table.getCellRect(point[0], point[1], true);
                 table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_CLICKED, 1, 0, cell.x+1, cell.y+1,
                         1, false, MouseEvent.BUTTON1));

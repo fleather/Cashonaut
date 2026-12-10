@@ -95,15 +95,15 @@ class PotWorkbookTest {
             int start = sheet.getLastRowNum() - 3;
             assertEquals(2, book.getNumberOfSheets());
             assertEquals("Homebanking V3", book.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
-            assertEquals(List.of(newer.id(), future.id(), old.id(), past.id()), ledger.history().stream().map(Movement::id).toList());
+            assertEquals(List.of(past.id(), old.id(), newer.id(), future.id()), ledger.history().stream().map(Movement::id).toList());
             for (int i = 0; i < 4; i++)
                 assertEquals(ledger.history().get(i).id().toString(), sheet.getRow(start+i).getCell(0).getStringCellValue());
-            var transfer = sheet.getRow(start+1);
+            var transfer = sheet.getRow(start+3);
             assertEquals("INTERNAL_TRANSFER", transfer.getCell(12).getStringCellValue());
             assertEquals(CellType.NUMERIC, transfer.getCell(4).getCellType());
             assertNull(transfer.getCell(1));
             assertNull(transfer.getCell(7));
-            assertEquals("BANK_TRANSACTION", sheet.getRow(start).getCell(12).getStringCellValue());
+            assertEquals("BANK_TRANSACTION", sheet.getRow(start+1).getCell(12).getStringCellValue());
         }
     }
 

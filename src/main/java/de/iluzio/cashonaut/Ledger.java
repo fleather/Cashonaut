@@ -3,7 +3,6 @@ package de.iluzio.cashonaut;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
-import java.util.stream.Stream;
 
 sealed interface Movement permits Entry, Transfer {
     UUID id();
@@ -115,8 +114,7 @@ record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry>
     }
 
     List<Movement> history() {
-        return Stream.<Movement>concat(entries.stream(), transfers.stream()).sorted(Comparator.comparing(Movement::booking,
-                Comparator.nullsLast(Comparator.reverseOrder()))).toList();
+        return BookingOrder.history(entries, transfers);
     }
 
     Pot pot(UUID id) {
@@ -229,27 +227,11 @@ record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry>
     }
 
     Ledger merge(Fetch fetch) {
-        List<Entry> merged = new ArrayList<>();
-        Map<Object,Integer> available = new HashMap<>();
-        for (Entry entry : entries) {
-            if (entry.status() == Status.PENDING && fetch.pendingComplete()) continue;
-            merged.add(entry);
-            if (entry.status() == Status.BOOKED) available.merge(entry.identity(), 1, Integer::sum);
-        }
-        // Consume archived occurrences one at a time, including genuine identical bookings.
-        for (Entry entry : fetch.entries()) {
-            if (entry.status() == Status.PENDING) {
-                if (fetch.pendingComplete()) merged.add(entry);
-            } else if (available.getOrDefault(entry.identity(), 0) > 0) {
-                available.compute(entry.identity(), (key, count) -> count - 1);
-            } else {
-                merged.add(entry);
-            }
-        }
         BookedBalance latest = balance;
         BookedBalance incoming = fetch.balance();
         if (incoming != null && (currency().isBlank() || currency().equals(incoming.currency()))
                 && (balance == null || !incoming.asOf().isBefore(balance.asOf()))) latest = incoming;
-        return new Ledger(id, login, account, managed, merged, latest, pots, assignments, transfers);
+        return new Ledger(id, login, account, managed, BookingOrder.merge(entries, fetch),
+                latest, pots, assignments, transfers);
     }
 }

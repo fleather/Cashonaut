@@ -160,7 +160,7 @@ class PotUiTest extends PotFixture {
             assertNotEquals(sidebar.getForeground(), amount.getForeground());
             JTable history = panel.history;
             assertEquals(3, history.getRowCount());
-            assertEquals(0, panel.menuFor(1).getComponentCount());
+            assertEquals(0, panel.menuFor(0).getComponentCount());
             assertNull(history.getValueAt(2, history.getColumn("Betrag").getModelIndex()));
             assertEquals("200,00 EUR", history.getValueAt(2, history.getColumn("Topfbetrag").getModelIndex()));
             int type = history.getColumn("Vorgang").getModelIndex();

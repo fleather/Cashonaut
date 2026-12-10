@@ -161,7 +161,7 @@ final class WorkbookStore {
         headers.add("Belegdatei");
         headers.addAll(extra);
         row(sheet, r++, headers.toArray());
-        // Retain original archive order independently of the chronological spreadsheet view.
+        // Retain the bank and local sequences when interleaving transfers in the sheet.
         Map<UUID, Integer> positions = new HashMap<>();
         ledger.entries().forEach(e -> positions.put(e.id(), positions.size()));
         ledger.transfers().forEach(t -> positions.put(t.id(), positions.size()));
