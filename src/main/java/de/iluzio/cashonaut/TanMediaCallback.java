@@ -13,15 +13,18 @@ import org.kapott.hbci.passport.HBCIPassport;
 
 final class TanMediaCallback implements HBCICallback {
     private final HBCICallback delegate;
+    private final String configuredMedium;
     private final Function<List<String>,String> select;
 
     private final Consumer<GVRKUms> statements;
 
     TanMediaCallback(HBCICallback delegate, Function<List<String>,String> select) {
-        this(delegate, select, result -> {});
+        this(delegate, "", select, result -> {});
     }
 
-    TanMediaCallback(HBCICallback delegate, Function<List<String>,String> select, Consumer<GVRKUms> statements) {
+    TanMediaCallback(HBCICallback delegate, String configuredMedium, Function<List<String>,String> select,
+                     Consumer<GVRKUms> statements) {
+        this.configuredMedium = configuredMedium;
         this.statements = statements;
         this.delegate = delegate;
         this.select = select;
@@ -33,9 +36,12 @@ final class TanMediaCallback implements HBCICallback {
             return;
         }
         var names = Arrays.stream(data.toString().split("[|]")).filter(s -> !s.isBlank()).distinct().toList();
-        String name = names.size() == 1 ? names.getFirst() : select.apply(names);
+        String name = configuredMedium;
+        if (name.isEmpty()) name = names.size() == 1 ? names.getFirst() : select.apply(names);
         if (name == null || name.isBlank()) throw new CancellationException();
-        if (!names.isEmpty() && !names.contains(name)) throw new IllegalArgumentException("Unbekanntes TAN-Medium");
+        if (!names.isEmpty() && !names.contains(name))
+            throw new IllegalArgumentException("Die Bank bietet das TAN-Medium „" + name
+                    + "“ nicht an. Bitte die Bezeichnung unter „Bankzugang und Konten“ prüfen.");
         data.replace(0, data.length(), name);
     }
 

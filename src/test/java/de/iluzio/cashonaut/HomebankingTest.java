@@ -79,6 +79,24 @@ class HomebankingTest {
                 new TanMediaCallback(null,names -> null).callback(null,reason,"",0,new StringBuffer()));
     }
 
+    @Test void configuredTanMediumAnswersWithoutPromptAfterReopening() throws Exception {
+        var saved = new Login(login.id(), login.label(), login.bank(), login.user(), login.customer(),
+                login.camt(), " Alle Geräte ");
+        var store = new WorkbookStore(dir.resolve("tan-medium.xlsx"));
+        store.load();
+        store.save(initial().configure(saved, List.of(), Set.of()));
+        var callback = new TanMediaCallback(null, store.load().logins().getFirst().tanMedium(),
+                names -> fail("Unerwartete Rückfrage zum TAN-Medium"), result -> {});
+        int reason = org.kapott.hbci.callback.HBCICallback.NEED_PT_TANMEDIA;
+        for (String offered : List.of("", "Alle Geräte", "Telefon|Alle Geräte")) {
+            var buffer = new StringBuffer(offered);
+            callback.callback(null, reason, "", 0, buffer);
+            assertEquals("Alle Geräte", buffer.toString());
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> callback.callback(null, reason, "", 0, new StringBuffer("Telefon")));
+    }
+
     Archive initial() { return Archive.empty().configure(login,List.of(a,b),Set.of("a","b")); }
     Entry booking(Status status, String ref, int day) {
         return new Entry(UUID.randomUUID(),status,LocalDate.of(2026,2,day),null,new BigDecimal("-17.40"),

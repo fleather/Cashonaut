@@ -4,7 +4,15 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 
-record Login(UUID id, String label, String bank, String user, String customer, boolean camt) {
+record Login(UUID id, String label, String bank, String user, String customer, boolean camt, String tanMedium) {
+    Login(UUID id, String label, String bank, String user, String customer, boolean camt) {
+        this(id, label, bank, user, customer, camt, "");
+    }
+
+    Login {
+        tanMedium = tanMedium.strip();
+    }
+
     @Override public String toString() { return label; }
 }
 

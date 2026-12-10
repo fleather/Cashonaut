@@ -26,7 +26,7 @@ class BookedBalanceTest extends PotFixture {
             var job = (HBCIJob<?>) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{HBCIJob.class},
                     (proxy, method, args) -> result);
             var captured = new AtomicReference<GVRKUms>();
-            var callback = new TanMediaCallback(delegate, names -> "", captured::set);
+            var callback = new TanMediaCallback(delegate, "", names -> "", captured::set);
             callback.status(null, HBCICallback.STATUS_SEND_TASK, job);
             assertNull(captured.get());
             callback.status(null, HBCICallback.STATUS_SEND_TASK_DONE, job);

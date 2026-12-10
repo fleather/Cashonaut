@@ -127,7 +127,7 @@ final class WorkbookStore {
         row(meta, 0, FORMAT, archive.logins().size(), archive.ledgers().size());
         int n = 1;
         for (Login l : archive.logins())
-            row(meta, n++, "Zugang", l.id(), l.label(), l.bank(), l.user(), l.customer(), l.camt());
+            row(meta, n++, "Zugang", l.id(), l.label(), l.bank(), l.user(), l.customer(), l.camt(), l.tanMedium());
         for (Ledger l : archive.ledgers()) {
             String sheetName = "Konto " + n;
             row(meta, n++, "Konto", l.id(), l.login(), l.managed(), sheetName);
@@ -227,7 +227,7 @@ final class WorkbookStore {
             Row r = meta.getRow(i);
             UUID id = uuid(r,1);
             require(s(r,0).equals("Zugang") && loginIds.add(id));
-            logins.add(new Login(id,s(r,2),s(r,3),s(r,4),s(r,5),bool(r,6)));
+            logins.add(new Login(id,s(r,2),s(r,3),s(r,4),s(r,5),bool(r,6),absent(r,7) ? "" : s(r,7)));
         }
         for (int i = 1; i <= accounts; i++) {
             Row r = meta.getRow(banks+i);

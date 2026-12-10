@@ -51,6 +51,7 @@ class PotWorkbookTest {
         byte[] before = Files.readAllBytes(path);
         var store = new WorkbookStore(path);
         Archive legacy = store.load();
+        assertEquals("", legacy.logins().getFirst().tanMedium());
         Ledger old = legacy.ledgers().getFirst();
         assertEquals(Account.DEFAULT_TAB_COLOR, old.account().tabColor());
         assertTrue(old.pots().isEmpty());

@@ -8,20 +8,22 @@ import net.miginfocom.swing.MigLayout;
 
 final class BankSettings extends JPanel {
     record Decision(Login login, Archive draft, boolean discover) {}
-    private final JTextField label, bank, user, customer;
+    private final JTextField label, bank, user, customer, tanMedium;
     private final JComboBox<String> format = new JComboBox<>(new String[]{"camt", "MT940"});
     final JTabbedPane accounts = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
     private Archive draft;
     private final UUID loginId;
 
     BankSettings(Archive archive, Login old) {
-        super(new MigLayout("wrap 2,fill", "[][grow,fill]", "[][][][][][grow,fill]"));
+        super(new MigLayout("wrap 2,fill", "[][grow,fill]", "[][][][][][][grow,fill]"));
         draft = archive;
         loginId = old == null ? UUID.randomUUID() : old.id();
         label = field("Bezeichnung", old == null ? "" : old.label());
         bank = field("Bank (BLZ oder BIC)", old == null ? "" : old.bank());
         user = field("Benutzerkennung", old == null ? "" : old.user());
         customer = field("Kunden-ID (falls abweichend)", old == null ? "" : old.customer());
+        tanMedium = field("TAN-Medium (optional)", old == null ? "" : old.tanMedium());
+        tanMedium.setToolTipText("Bei der Bank hinterlegte Bezeichnung, z. B. „Alle Geräte“.");
         add(new JLabel("Umsatzformat"));
         add(format);
         format.setSelectedIndex(old == null || old.camt() ? 0 : 1);
@@ -69,7 +71,7 @@ final class BankSettings extends JPanel {
             }
             var login = new Login(loginId, label.getText().strip(), bank.getText().strip(), user.getText().strip(),
                     customer.getText().isBlank() ? user.getText().strip() : customer.getText().strip(),
-                    format.getSelectedIndex() == 0);
+                    format.getSelectedIndex() == 0, tanMedium.getText());
             try {
                 return new Decision(login, editedDraft(login), options[chosen].equals(discover));
             } catch (IllegalArgumentException ex) {

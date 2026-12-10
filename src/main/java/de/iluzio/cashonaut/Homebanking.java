@@ -212,10 +212,11 @@ public final class Homebanking {
 
     private Bank open(Login login, String pin, Function<String,String> tan, Function<Map<String,String>,String> method) {
         return new EasyFinBank(login, pin, tan, method, names -> onEdt(() -> {
+            String hint = "\nUnter „Bankzugang und Konten“ kannst du die Bezeichnung im Feld „TAN-Medium“ hinterlegen.";
             if (names.isEmpty()) return (String) Dialogs.input("tan-medium", frame,
-                    "Bitte die bei der Bank hinterlegte Bezeichnung des TAN-Mediums eingeben.\nBei Sparkassen-pushTAN kann das eine Zustellgruppe sein, z. B. „Alle Geräte“.",
+                    "Bitte die bei der Bank hinterlegte Bezeichnung des TAN-Mediums eingeben.\nBei Sparkassen-pushTAN kann das eine Zustellgruppe sein, z. B. „Alle Geräte“." + hint,
                     "TAN-Medium für " + login.label(), JOptionPane.QUESTION_MESSAGE, null, null);
-            return (String) Dialogs.input("tan-medium", frame, "Welches TAN-Medium möchtest du verwenden?",
+            return (String) Dialogs.input("tan-medium", frame, "Welches TAN-Medium möchtest du verwenden?" + hint,
                     "TAN-Medium für " + login.label(), JOptionPane.QUESTION_MESSAGE,
                     names.toArray(), names.getFirst());
         }));

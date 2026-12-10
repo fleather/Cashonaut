@@ -23,7 +23,7 @@ final class EasyFinBank implements Bank {
                 .customerId(login.customer()).pin(pin).tanMethodSelector(method)
                 .tanCallback(context -> tan.apply(context.getOrDefault("challenge", "TAN eingeben")))
                 .build();
-        session.setCallback(new TanMediaCallback(session.getCallback(), medium, result -> {
+        session.setCallback(new TanMediaCallback(session.getCallback(), login.tanMedium(), medium, result -> {
             finishMt942Block(result);
             statement = result;
         }));
