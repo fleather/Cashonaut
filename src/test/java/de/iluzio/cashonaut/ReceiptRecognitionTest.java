@@ -163,7 +163,7 @@ class ReceiptRecognitionTest {
             String bankField = "bank:" + "Feld / Ä, 📄".repeat(900);
             var columns = new BookingColumnLayout(List.of("core:AMOUNT", bankField, "core:RECEIPT"), Set.of(bankField),
                     Map.of(bankField, new BookingColumnStyle(BookingColumnStyle.FontStyle.ITALIC, true, true)));
-            var example = new ProgramSettings("test-only-preference-value", "chosen-model", columns);
+            var example = new ProgramSettings("test-only-preference-value", "chosen-model", columns, List.of(CsvProfileTest.example()));
             if (args[0].equals("save")) {
                 var prefs = ProgramSettings.node();
                 prefs.put("bookingColumnLayout", "columns-old");
