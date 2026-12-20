@@ -227,11 +227,15 @@ record Ledger(UUID id, UUID login, Account account, boolean managed, List<Entry>
     }
 
     Ledger merge(Fetch fetch) {
+        return merge(fetch, (csv, bank) -> false);
+    }
+
+    Ledger merge(Fetch fetch, java.util.function.BiPredicate<Entry,Entry> confirm) {
         BookedBalance latest = balance;
         BookedBalance incoming = fetch.balance();
         if (incoming != null && (currency().isBlank() || currency().equals(incoming.currency()))
                 && (balance == null || !incoming.asOf().isBefore(balance.asOf()))) latest = incoming;
-        return new Ledger(id, login, account, managed, BookingOrder.merge(entries, fetch),
+        return new Ledger(id, login, account, managed, BookingOrder.merge(entries, fetch, confirm),
                 latest, pots, assignments, transfers);
     }
 }

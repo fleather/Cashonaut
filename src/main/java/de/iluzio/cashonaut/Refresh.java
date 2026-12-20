@@ -15,8 +15,15 @@ final class Refresh {
     static Result runAndSave(WorkbookStore store, Archive start, Set<UUID> selected, Bank.Factory factory,
                              Function<Login,String> pin, Function<String,String> tan,
                              Function<Map<String,String>,String> method, Consumer<String> progress) throws IOException {
+        return runAndSave(store, start, selected, factory, pin, tan, method, progress, Ledger::merge);
+    }
+
+    static Result runAndSave(WorkbookStore store, Archive start, Set<UUID> selected, Bank.Factory factory,
+                             Function<Login,String> pin, Function<String,String> tan,
+                             Function<Map<String,String>,String> method, Consumer<String> progress,
+                             BiFunction<Ledger,Fetch,Ledger> merge) throws IOException {
         store.backupBeforeRefresh();
-        Result result = run(start, selected, factory, pin, tan, method, progress);
+        Result result = run(start, selected, factory, pin, tan, method, progress, merge);
         if (result.completed() > 0) store.save(result.archive());
         return result;
     }
@@ -24,6 +31,12 @@ final class Refresh {
     static Result run(Archive start, Set<UUID> selected, Bank.Factory factory, Function<Login,String> pin,
                       Function<String,String> tan, Function<Map<String,String>,String> method,
                       Consumer<String> progress) {
+        return run(start, selected, factory, pin, tan, method, progress, Ledger::merge);
+    }
+
+    private static Result run(Archive start, Set<UUID> selected, Bank.Factory factory, Function<Login,String> pin,
+                      Function<String,String> tan, Function<Map<String,String>,String> method,
+                      Consumer<String> progress, BiFunction<Ledger,Fetch,Ledger> merge) {
         Archive archive = start;
         List<String> errors = new ArrayList<>();
         int completed = 0;
@@ -46,7 +59,7 @@ final class Refresh {
                             if (current == null)
                                 throw new IllegalStateException("Konto wird von der Bank derzeit nicht angeboten.");
                             Ledger configured = ledger.configure(current, ledger.managed());
-                            archive = archive.replace(configured.merge(bank.fetch(configured.account())));
+                            archive = archive.replace(merge.apply(configured, bank.fetch(configured.account())));
                             completed++;
                         } catch (RuntimeException e) {
                             errors.add(ledger.account() + ": " + message(e));

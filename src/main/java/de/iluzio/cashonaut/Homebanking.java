@@ -4,6 +4,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import java.awt.*;
 import java.awt.event.*;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
@@ -106,6 +107,7 @@ public final class Homebanking {
                     return next;
                 }, updated -> accept(updated, "Geldtöpfe gespeichert."));
             }, this::openReceipt);
+            panel.importCsv.addActionListener(e -> importCsv(ledger));
             columnLayout.apply(panel.history);
             tabs.addAccount(ledger.account(), panel);
             if (ledger.id().equals(active)) tabs.setSelectedComponent(panel);
@@ -126,6 +128,42 @@ public final class Homebanking {
         settings.setEnabled(!value);
         all.setEnabled(!value && tabs.getTabCount() > 0);
         for (Component c : tabs.getComponents()) if (c instanceof LedgerPanel p) p.setBusy(value);
+    }
+
+    private void importCsv(Ledger ledger) {
+        if (busy) return;
+        var profiles = ProgramSettings.load(ProgramSettings.node()).profiles();
+        if (profiles.isEmpty()) {
+            Dialogs.message("csv-profiles", frame, "Bitte unter Programmeinstellungen → CSV-Importprofile ein Profil anlegen.",
+                    "CSV importieren", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        var chooser = new JFileChooser();
+        chooser.setDialogTitle("Umsätze für " + ledger.account() + " auswählen");
+        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("CSV-Dateien", "csv", "tsv", "txt"));
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        Path file = chooser.getSelectedFile().toPath();
+        run("CSV-Datei wird geprüft …", () -> {
+            byte[] bytes = Files.readAllBytes(file);
+            var suggested = profiles.stream().filter(p -> CsvImport.fits(bytes, p)).findFirst().orElse(profiles.getFirst());
+            var profile = onEdt(() -> (CsvProfile) Dialogs.input("csv-profile-choice", frame,
+                    "Importprofil für " + file.getFileName(), "CSV importieren – " + ledger.account(),
+                    JOptionPane.QUESTION_MESSAGE, profiles.toArray(), suggested));
+            if (profile == null) return archive;
+            var rows = CsvImport.read(bytes, profile, ledger);
+            var selected = onEdt(() -> CsvImportPanel.confirm(frame, ledger, profile, rows));
+            if (selected.isEmpty()) return archive;
+            var updated = archive.replace(CsvImport.append(ledger, rows, selected, profile.order()));
+            store.backupBeforeRefresh();
+            store.save(updated);
+            return updated;
+        }, updated -> {
+            if (updated == archive) status.setText("Keine Buchungen importiert.");
+            else {
+                var changed = updated.ledgers().stream().filter(l -> l.id().equals(ledger.id())).findFirst().orElseThrow();
+                accept(updated, (changed.entries().size() - ledger.entries().size()) + " Buchungen importiert.");
+            }
+        });
     }
 
     private void importReceipts() {
@@ -224,7 +262,9 @@ public final class Homebanking {
     private void refresh(Set<UUID> ids) {
         run("Archiv wird vor dem Abruf gesichert …", () ->
                 Refresh.runAndSave(store, archive, ids, this::open, this::pin, this::tan, this::method,
-                        text -> SwingUtilities.invokeLater(() -> status.setText(text))), result -> {
+                        text -> SwingUtilities.invokeLater(() -> status.setText(text)),
+                        (ledger, fetch) -> ledger.merge(fetch, (csv, bank) ->
+                                onEdt(() -> CsvImportPanel.sameBooking(frame, ledger.account(), csv, bank)))), result -> {
             archive = result.archive();
             rebuild();
             status.setText(result.completed() + " Konto/Konten aktualisiert.");

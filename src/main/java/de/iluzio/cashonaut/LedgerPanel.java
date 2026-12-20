@@ -40,6 +40,7 @@ final class LedgerPanel extends JPanel {
     };
     final Ledger ledger;
     final JButton fetch = new JButton("Konto abrufen");
+    final JButton importCsv = new JButton("CSV importieren …");
     final JButton transfer = new JButton("Umschichtung …");
     final JTable history;
     final JTextField filter = new JTextField(30);
@@ -61,7 +62,7 @@ final class LedgerPanel extends JPanel {
         var model = new EntriesTable(ledger, names);
         rows = model.rows;
         boolean active = names.active().size() > 1;
-        var top = new JPanel(new MigLayout("fillx", "[grow,fill][][]"));
+        var top = new JPanel(new MigLayout("fillx", "[grow,fill][][][]"));
         String saldo = "";
         if (ledger.balance() != null) {
             var balance = ledger.balance();
@@ -73,6 +74,7 @@ final class LedgerPanel extends JPanel {
         if (active) top.add(transfer);
         transfer.addActionListener(e -> editTransfer(null));
         fetch.addActionListener(e -> refresh.run());
+        top.add(importCsv);
         top.add(fetch);
         add(top, BorderLayout.NORTH);
 
@@ -163,6 +165,7 @@ final class LedgerPanel extends JPanel {
 
     void setBusy(boolean busy) {
         fetch.setEnabled(!busy);
+        importCsv.setEnabled(!busy);
         history.setEnabled(!busy);
         transfer.setEnabled(save != null && !busy && !ledger.currency().isBlank());
         transfer.setToolTipText(ledger.currency().isBlank() ? "Die Kontowährung fehlt." : null);

@@ -8,9 +8,16 @@ import java.util.function.Function;
 final class BookingOrder {
     private BookingOrder() {}
 
-    static List<Entry> merge(List<Entry> archive, Fetch fetch) {
+    static List<Entry> merge(List<Entry> archive, Fetch fetch, java.util.function.BiPredicate<Entry,Entry> confirm) {
         var old = archive.stream().filter(e -> e.status() == Status.BOOKED || !fetch.pendingComplete()).toList();
         var incoming = fetch.entries().stream().filter(e -> e.status() == Status.BOOKED || fetch.pendingComplete()).toList();
+        int direction = 0;
+        if (old.stream().anyMatch(CsvImport::fromCsv)) {
+            direction = Integer.signum(dateDirection(incoming));
+            int previous = Integer.signum(dateDirection(old));
+            if (direction == 0) direction = previous;
+            if (direction * previous < 0) old = old.reversed();
+        }
         Entry[] matches = new Entry[incoming.size()];
         Set<UUID> matched = new HashSet<>();
         // Otherwise identical purchases can have distinct running balances. Reserve those
@@ -20,6 +27,7 @@ final class BookingOrder {
             return balance == null ? null : List.of(e.identity(), balance);
         });
         match(old, incoming, matches, matched, Entry::identity);
+        CsvImport.reconcile(old, incoming, matches, matched, confirm);
 
         List<Entry> merged = new ArrayList<>();
         if (matched.isEmpty()) {
@@ -41,14 +49,21 @@ final class BookingOrder {
                 if (--sharedLeft == 0) merged.addAll(incoming.subList(next, incoming.size()));
             }
         }
+        if (direction != 0) sortDays(merged, direction);
         return merged;
+    }
+
+    static void sortDays(List<Entry> entries, int direction) {
+        Comparator<LocalDate> dates = direction > 0 ? Comparator.naturalOrder() : Comparator.reverseOrder();
+        entries.sort(Comparator.comparing(e -> e.status() == Status.BOOKED ? e.booking() : null,
+                Comparator.nullsLast(dates)));
     }
 
     private static void match(List<Entry> old, List<Entry> incoming, Entry[] matches,
                               Set<UUID> matched, Function<Entry,Object> key) {
         Map<Object,Deque<Entry>> available = new HashMap<>();
         for (Entry entry : old) {
-            if (entry.status() != Status.BOOKED || matched.contains(entry.id())) continue;
+            if (entry.status() != Status.BOOKED || matched.contains(entry.id()) || CsvImport.pendingMatch(entry)) continue;
             Object value = key.apply(entry);
             if (value != null) available.computeIfAbsent(value, ignored -> new ArrayDeque<>()).add(entry);
         }
@@ -73,7 +88,7 @@ final class BookingOrder {
         return lastIncoming.isPresent() && firstOld.isPresent() && order.compare(lastIncoming.get(), firstOld.get()) < 0;
     }
 
-    private static int dateDirection(List<Entry> entries) {
+    static int dateDirection(List<Entry> entries) {
         LocalDate first = null, last = null;
         for (Entry entry : entries) {
             if (entry.status() != Status.BOOKED || entry.booking() == null) continue;
@@ -100,7 +115,7 @@ final class BookingOrder {
     }
 
     // Adjacent running balances give an ordering even when a whole report has one booking date.
-    private static int balanceDirection(List<Entry> booked) {
+    static int balanceDirection(List<Entry> booked) {
         int forward = 0, backward = 0;
         BigDecimal previous = null;
         for (int i = 0; i < booked.size(); i++) {
