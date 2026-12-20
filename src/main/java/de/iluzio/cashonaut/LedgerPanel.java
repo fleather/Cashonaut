@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.*;
+import javax.swing.event.*;
 import net.miginfocom.swing.MigLayout;
 
 final class LedgerPanel extends JPanel {
@@ -41,6 +42,7 @@ final class LedgerPanel extends JPanel {
     final JButton fetch = new JButton("Konto abrufen");
     final JButton transfer = new JButton("Umschichtung …");
     final JTable history;
+    final JTextField filter = new JTextField(30);
     private final List<Movement> rows;
     private final PotNames names;
     private final Consumer<Ledger> save;
@@ -75,6 +77,31 @@ final class LedgerPanel extends JPanel {
         add(top, BorderLayout.NORTH);
 
         history = new JTable(model);
+        var sorter = new BookingRowSorter();
+        sorter.setModel(model);
+        history.setRowSorter(sorter);
+        for (int c = 0; c < model.getColumnCount(); c++) sorter.setSortable(c, false);
+
+        var filterBar = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        var filterLabel = new JLabel("Filter:");
+        filterLabel.setLabelFor(filter);
+        filterBar.add(filterLabel);
+        filterBar.add(filter);
+        top.add(filterBar, "newline, span, growx");
+        filter.getDocument().addDocumentListener(new DocumentListener() {
+            private void update() {
+                sorter.setRowFilter(BookingFilter.of(filter.getText()));
+                int selected = history.getSelectedRow();
+                if (selected >= 0 && history.getColumnCount() > 0) {
+                    Rectangle visible = history.getVisibleRect();
+                    Rectangle cell = history.getCellRect(selected, 0, true);
+                    history.scrollRectToVisible(new Rectangle(visible.x, cell.y, visible.width, cell.height));
+                }
+            }
+            public void insertUpdate(DocumentEvent e) { update(); }
+            public void removeUpdate(DocumentEvent e) { update(); }
+            public void changedUpdate(DocumentEvent e) { update(); }
+        });
         var cell = new BookingCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable table, Object value,
                     boolean selected, boolean focus, int row, int col) {
@@ -110,7 +137,7 @@ final class LedgerPanel extends JPanel {
                 if (!history.isEnabled() || openReceipt == null || !SwingUtilities.isLeftMouseButton(e) || e.getClickCount() != 1) return;
                 int row = history.rowAtPoint(e.getPoint()), col = history.columnAtPoint(e.getPoint());
                 if (row >= 0 && col >= 0 && model.isField(history.convertColumnIndexToModel(col), EntriesTable.Field.RECEIPT)
-                        && rows.get(row) instanceof Entry entry && !entry.receipt().isEmpty()) openReceipt.accept(entry.receipt());
+                        && rows.get(history.convertRowIndexToModel(row)) instanceof Entry entry && !entry.receipt().isEmpty()) openReceipt.accept(entry.receipt());
             }
             @Override public void mousePressed(MouseEvent e) { showMenu(e); }
             @Override public void mouseReleased(MouseEvent e) { showMenu(e); }
@@ -144,7 +171,7 @@ final class LedgerPanel extends JPanel {
     JPopupMenu menuFor(int row) {
         var menu = new JPopupMenu();
         if (save == null || !history.isEnabled()) return menu;
-        Movement movement = rows.get(row);
+        Movement movement = rows.get(history.convertRowIndexToModel(row));
         if (movement instanceof Entry entry) {
             UUID current = ledger.assignments().getOrDefault(entry.id(), Pot.FREE);
             if (entry.status() != Status.BOOKED || !ledger.active(current) || names.active().size() < 2)
